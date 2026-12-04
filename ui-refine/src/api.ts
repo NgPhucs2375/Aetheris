@@ -76,6 +76,12 @@ export interface TransactionDto {
   walletName: string
   categoryName: string
   categoryColorHex: string | null
+  attachmentDocId: string | null
+  documentTitle: string | null
+  isRecurring: boolean
+  recurrenceUnit: string | null
+  recurrenceInterval: number | null
+  nextDueDate: string | null
 }
 
 export interface CreateTransactionResult {
@@ -110,6 +116,56 @@ export interface VaultDocumentDto {
   tags: string | null
   status: number
   createdAt: string
+  folder: string | null
+  contentType: string | null
+  version: number
+}
+
+export interface VaultSearchResultDto {
+  id: string
+  title: string
+  folder: string | null
+  tags: string | null
+  status: number
+  snippet: string | null
+}
+
+export interface VaultPreviewDto {
+  contentType: string
+  base64: string
+  fileName: string
+}
+
+export interface VaultUnlockResult {
+  setup: boolean
+  ok: boolean
+}
+
+export interface VaultIntegrityDto {
+  id: string
+  title: string
+  ok: boolean
+  message: string | null
+}
+
+export interface GoalDto {
+  id: string
+  name: string
+  targetAmount: number
+  currentAmount: number
+  deadline: string | null
+  createdAt: string
+}
+
+export interface UpcomingBillDto {
+  transactionId: string
+  categoryName: string
+  categoryColorHex: string | null
+  walletName: string
+  amount: number
+  type: TransactionTypeValue
+  dueDate: string
+  note: string | null
 }
 
 export interface ExportedDocumentDto {
@@ -127,6 +183,11 @@ export interface TaskDto {
   scheduledEnd: string | null
   dueDate: string | null
   status: number
+  tags: string | null
+  parentId: string | null
+  documentId: string | null
+  documentTitle: string | null
+  remindMinutesBefore: number | null
 }
 
 export interface ScheduleAssignmentDto {
@@ -158,6 +219,11 @@ export interface CreateTransactionPayload {
   type: TransactionTypeValue
   transactionDate: string
   note?: string
+  attachmentDocId?: string
+  isRecurring?: boolean
+  recurrenceUnit?: string
+  recurrenceInterval?: number
+  nextDueDate?: string
 }
 
 export interface UpdateTransactionPayload extends CreateTransactionPayload {
@@ -170,10 +236,16 @@ export interface CreateTaskPayload {
   priority: number
   estimatedMinutes: number
   dueDate?: string
+  tags?: string
+  parentId?: string
+  documentId?: string
+  remindMinutesBefore?: number
 }
 
 export interface UpdateTaskPayload extends CreateTaskPayload {
   id: string
+  scheduledStart?: string
+  scheduledEnd?: string
 }
 
 export interface CreateCategoryPayload {
@@ -196,6 +268,16 @@ export interface ImportVaultPayload {
   password: string
   title?: string
   tags?: string
+  folder?: string
+  contentType?: string
+  extractedText?: string
+}
+
+export interface GoalPayload {
+  name: string
+  targetAmount: number
+  currentAmount: number
+  deadline?: string
 }
 
 export interface PingResult {
@@ -227,15 +309,28 @@ export const api = {
   updateTransaction: (payload: UpdateTransactionPayload) =>
     invoke<null>('transactions.update', payload),
   deleteTransaction: (id: string) => invoke<null>('transactions.delete', { id }),
+  upcomingBills: (days: number) => invoke<UpcomingBillDto[]>('transactions.upcoming', { days }),
+
+  goals: () => invoke<GoalDto[]>('goals.list'),
+  createGoal: (payload: GoalPayload) => invoke<string>('goals.create', payload),
+  updateGoal: (id: string, payload: GoalPayload) =>
+    invoke<null>('goals.update', { id, ...payload }),
+  deleteGoal: (id: string) => invoke<null>('goals.delete', { id }),
 
   vault: () => invoke<VaultDocumentDto[]>('vault.list'),
   importVault: (payload: ImportVaultPayload) => invoke<string>('vault.import', payload),
   exportVault: (id: string, password: string) =>
     invoke<ExportedDocumentDto>('vault.export', { id, password }),
-  updateVault: (id: string, title: string, tags?: string) =>
-    invoke<null>('vault.update', { id, title, tags }),
+  updateVault: (id: string, title: string, tags?: string, folder?: string) =>
+    invoke<null>('vault.update', { id, title, tags, folder }),
   archiveVault: (id: string) => invoke<null>('vault.archive', { id }),
   purgeVault: (id: string) => invoke<null>('vault.purge', { id }),
+  unlockVault: (password: string) => invoke<VaultUnlockResult>('vault.unlock', { password }),
+  checkVaultIntegrity: (password: string) =>
+    invoke<VaultIntegrityDto[]>('vault.integrity', { password }),
+  previewVault: (id: string, password: string) =>
+    invoke<VaultPreviewDto>('vault.preview', { id, password }),
+  searchVault: (query: string) => invoke<VaultSearchResultDto[]>('vault.search', { query }),
 
   tasks: () => invoke<TaskDto[]>('tasks.list'),
   createTask: (payload: CreateTaskPayload) => invoke<string>('tasks.create', payload),
@@ -272,6 +367,61 @@ export async function fileToBase64(file: File): Promise<string> {
     binary += String.fromCharCode(...buffer.subarray(offset, offset + chunkSize))
   }
   return btoa(binary)
+}
+
+const TEXT_EXTENSIONS = new Set([
+  'txt', 'md', 'csv', 'json', 'log', 'xml', 'html', 'css',
+  'cs', 'ts', 'tsx', 'js', 'jsx', 'py', 'rs', 'java', 'c', 'cpp', 'h', 'go',
+  'sql', 'sh', 'yml', 'yaml', 'toml', 'ini', 'conf',
+])
+
+export function isTextLikeFile(fileName: string): boolean {
+  const extension = fileName.split('.').pop()?.toLowerCase() ?? ''
+  return TEXT_EXTENSIONS.has(extension)
+}
+
+export async function extractTextFromFile(file: File): Promise<string | undefined> {
+  if (!isTextLikeFile(file.name)) return undefined
+  try {
+    return (await file.text()).slice(0, 200_000)
+  } catch {
+    return undefined
+  }
+}
+
+export function guessContentType(fileName: string): string | undefined {
+  const extension = fileName.split('.').pop()?.toLowerCase() ?? ''
+  const map: Record<string, string> = {
+    pdf: 'application/pdf',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    svg: 'image/svg+xml',
+    txt: 'text/plain',
+    md: 'text/plain',
+    csv: 'text/plain',
+    json: 'text/plain',
+    html: 'text/html',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    mp4: 'video/mp4',
+    mov: 'video/quicktime',
+  }
+  return map[extension]
+}
+
+export function downloadCsv(content: string, fileName: string): void {
+  const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = fileName
+  anchor.click()
+  URL.revokeObjectURL(url)
 }
 
 export function downloadBase64(contentBase64: string, fileName: string): void {

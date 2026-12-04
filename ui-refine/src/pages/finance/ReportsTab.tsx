@@ -1,10 +1,31 @@
-import { useMemo } from 'react'
-import { Card, Col, Empty, Progress, Row, Space, Statistic, Tag, Typography } from 'antd'
-import dayjs from 'dayjs'
-import { formatMoney, TransactionType, type TransactionDto } from '../../api'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  App as AntApp,
+  Button,
+  Card,
+  Col,
+  Empty,
+  Row,
+  Space,
+  Statistic,
+  Tag,
+  Typography,
+  Upload,
+} from 'antd'
+import { DownloadOutlined, UploadOutlined } from '@ant-design/icons'
+import dayjs, { type Dayjs } from 'dayjs'
+import { api, formatMoney, TransactionType, type TransactionDto } from '../../api'
+import { exportTransactionsCsv, importTransactionsCsv } from './CsvImportExport'
+
+const DONUT_SIZE = 170
+const DONUT_RADIUS = 62
+const DONUT_STROKE = 22
+const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS
 
 interface ReportsTabProps {
   transactions: TransactionDto[]
+  month: Dayjs
+  onRefresh: () => Promise<void>
 }
 
 interface CategorySpend {
@@ -13,7 +34,44 @@ interface CategorySpend {
   total: number
 }
 
-export function ReportsTab({ transactions }: ReportsTabProps) {
+interface MonthBucket {
+  label: string
+  income: number
+  expense: number
+}
+
+export function ReportsTab({ transactions, month, onRefresh }: ReportsTabProps) {
+  const { message } = AntApp.useApp()
+  const [history, setHistory] = useState<MonthBucket[]>([])
+  const [importing, setImporting] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      const buckets: MonthBucket[] = []
+      for (let offset = 5; offset >= 0; offset--) {
+        const target = month.subtract(offset, 'month')
+        const list = await api.transactions(target.year(), target.month() + 1)
+        buckets.push({
+          label: target.format('MM/YYYY'),
+          income: list
+            .filter((transaction) => transaction.type === TransactionType.Income)
+            .reduce((total, transaction) => total + transaction.amount, 0),
+          expense: list
+            .filter((transaction) => transaction.type === TransactionType.Expense)
+            .reduce((total, transaction) => total + transaction.amount, 0),
+        })
+      }
+      if (!cancelled) setHistory(buckets)
+    }
+    load().catch(() => {
+      if (!cancelled) setHistory([])
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [month])
+
   const income = transactions
     .filter((transaction) => transaction.type === TransactionType.Income)
     .reduce((total, transaction) => total + transaction.amount, 0)
@@ -38,25 +96,6 @@ export function ReportsTab({ transactions }: ReportsTabProps) {
     return [...map.values()].sort((left, right) => right.total - left.total)
   }, [transactions])
 
-  const weeks = useMemo(() => {
-    const buckets = Array.from({ length: 5 }, () => ({ income: 0, expense: 0 }))
-    transactions.forEach((transaction) => {
-      const day = dayjs(transaction.transactionDate).date()
-      const index = Math.min(4, Math.floor((day - 1) / 7))
-      if (transaction.type === TransactionType.Income) {
-        buckets[index].income += transaction.amount
-      } else {
-        buckets[index].expense += transaction.amount
-      }
-    })
-    return buckets
-  }, [transactions])
-
-  const weekMax = Math.max(
-    1,
-    ...weeks.map((week) => Math.max(week.income, week.expense)),
-  )
-
   const topExpenses = useMemo(
     () =>
       transactions
@@ -66,16 +105,53 @@ export function ReportsTab({ transactions }: ReportsTabProps) {
     [transactions],
   )
 
-  if (transactions.length === 0) {
-    return (
-      <Card>
-        <Empty description="Chưa có dữ liệu báo cáo trong tháng. Ghi giao dịch để xem cơ cấu chi tiêu." />
-      </Card>
-    )
+  const historyMax = Math.max(
+    1,
+    ...history.map((bucket) => Math.max(bucket.income, bucket.expense)),
+  )
+
+  const handleImport = async (file: File) => {
+    setImporting(true)
+    try {
+      const result = await importTransactionsCsv(file)
+      await onRefresh()
+      if (result.failed > 0) {
+        message.warning(
+          `Đã nhập ${result.imported}/${result.total} giao dịch. ${result.failed} dòng bị lỗi.`,
+        )
+      } else {
+        message.success(`Đã nhập ${result.imported}/${result.total} giao dịch.`)
+      }
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không đọc được tệp CSV.')
+    } finally {
+      setImporting(false)
+    }
+    return false
   }
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <Card size="small">
+        <Space wrap size={12}>
+          <Typography.Text type="secondary">
+            Dữ liệu tháng: xuất/nhập CSV (cột Ngày, Ghi chú, Số tiền, Loại, Danh mục, Ví).
+          </Typography.Text>
+          <Button
+            icon={<DownloadOutlined />}
+            disabled={transactions.length === 0}
+            onClick={() => exportTransactionsCsv(transactions)}
+          >
+            Xuất CSV
+          </Button>
+          <Upload accept=".csv" showUploadList={false} beforeUpload={handleImport}>
+            <Button icon={<UploadOutlined />} loading={importing}>
+              Nhập CSV
+            </Button>
+          </Upload>
+        </Space>
+      </Card>
+
       <Row gutter={16}>
         <Col span={8}>
           <Card>
@@ -101,101 +177,173 @@ export function ReportsTab({ transactions }: ReportsTabProps) {
       <Row gutter={16}>
         <Col span={14}>
           <Card title="Cơ cấu chi tiêu theo danh mục">
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
-              {byCategory.map((category) => {
-                const percent = expense > 0 ? Math.round((category.total / expense) * 100) : 0
-                return (
-                  <div key={category.name}>
-                    <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+            {expense <= 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Không có chi tiêu trong tháng."
+              />
+            ) : (
+              <Space direction="vertical" size={16} style={{ width: '100%', alignItems: 'center' }}>
+                <div style={{ position: 'relative', width: DONUT_SIZE, height: DONUT_SIZE }}>
+                  <svg
+                    width={DONUT_SIZE}
+                    height={DONUT_SIZE}
+                    viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}
+                  >
+                    <circle
+                      cx={DONUT_SIZE / 2}
+                      cy={DONUT_SIZE / 2}
+                      r={DONUT_RADIUS}
+                      fill="none"
+                      stroke="#F0F0F5"
+                      strokeWidth={DONUT_STROKE}
+                    />
+                    {(() => {
+                      let accumulated = 0
+                      return byCategory.map((category) => {
+                        const fraction = category.total / expense
+                        const length = Math.max(0.5, fraction * DONUT_CIRCUMFERENCE - 1)
+                        const offset = accumulated * DONUT_CIRCUMFERENCE
+                        accumulated += fraction
+                        return (
+                          <circle
+                            key={category.name}
+                            cx={DONUT_SIZE / 2}
+                            cy={DONUT_SIZE / 2}
+                            r={DONUT_RADIUS}
+                            fill="none"
+                            stroke={category.color}
+                            strokeWidth={DONUT_STROKE}
+                            strokeDasharray={`${length} ${DONUT_CIRCUMFERENCE - length}`}
+                            strokeDashoffset={-offset}
+                            transform={`rotate(-90 ${DONUT_SIZE / 2} ${DONUT_SIZE / 2})`}
+                          />
+                        )
+                      })
+                    })()}
+                  </svg>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      Tổng chi
+                    </Typography.Text>
+                    <Typography.Text strong>{formatMoney(expense)}</Typography.Text>
+                  </div>
+                </div>
+                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                  {byCategory.map((category) => (
+                    <Space
+                      key={category.name}
+                      style={{ width: '100%', justifyContent: 'space-between' }}
+                    >
                       <Space size={8}>
                         <span
                           style={{
-                            width: 9,
-                            height: 9,
+                            width: 10,
+                            height: 10,
                             borderRadius: '50%',
                             background: category.color,
                             display: 'inline-block',
                           }}
                         />
                         <Typography.Text>{category.name}</Typography.Text>
-                        <Tag>{percent}%</Tag>
+                        <Tag>{Math.round((category.total / expense) * 100)}%</Tag>
                       </Space>
-                      <Typography.Text type="secondary">{formatMoney(category.total)}</Typography.Text>
+                      <Typography.Text type="secondary">
+                        {formatMoney(category.total)}
+                      </Typography.Text>
                     </Space>
-                    <Progress
-                      percent={percent}
-                      size="small"
-                      showInfo={false}
-                      strokeColor={category.color}
-                    />
-                  </div>
-                )
-              })}
-            </Space>
+                  ))}
+                </Space>
+              </Space>
+            )}
           </Card>
         </Col>
         <Col span={10}>
           <Card title="Top chi tiêu">
-            <Space direction="vertical" size={12} style={{ width: '100%' }}>
-              {topExpenses.map((transaction) => (
-                <Space key={transaction.id} style={{ width: '100%', justifyContent: 'space-between' }}>
-                  <Space direction="vertical" size={0}>
-                    <Typography.Text>{transaction.categoryName}</Typography.Text>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {dayjs(transaction.transactionDate).format('DD/MM HH:mm')} ·{' '}
-                      {transaction.walletName}
+            {topExpenses.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Chưa có chi tiêu trong tháng."
+              />
+            ) : (
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                {topExpenses.map((transaction) => (
+                  <Space
+                    key={transaction.id}
+                    style={{ width: '100%', justifyContent: 'space-between' }}
+                  >
+                    <Space direction="vertical" size={0}>
+                      <Typography.Text>{transaction.categoryName}</Typography.Text>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {dayjs(transaction.transactionDate).format('DD/MM HH:mm')} ·{' '}
+                        {transaction.walletName}
+                      </Typography.Text>
+                    </Space>
+                    <Typography.Text strong style={{ color: '#F04438' }}>
+                      {formatMoney(transaction.amount)}
                     </Typography.Text>
                   </Space>
-                  <Typography.Text strong style={{ color: '#F04438' }}>
-                    {formatMoney(transaction.amount)}
-                  </Typography.Text>
-                </Space>
-              ))}
-            </Space>
+                ))}
+              </Space>
+            )}
           </Card>
         </Col>
       </Row>
 
-      <Card title="Biến động thu/chi theo tuần">
-        <div style={{ display: 'flex', gap: 28, alignItems: 'flex-end', padding: '8px 12px 0' }}>
-          {weeks.map((week, index) => (
-            <div key={index} style={{ flex: 1, textAlign: 'center' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-end',
-                  justifyContent: 'center',
-                  gap: 8,
-                  height: 140,
-                }}
-              >
+      <Card title="Thu chi 6 tháng gần nhất">
+        {history.length === 0 ? (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu 6 tháng." />
+        ) : (
+          <div style={{ display: 'flex', gap: 24, alignItems: 'flex-end', padding: '8px 12px 0' }}>
+            {history.map((bucket, index) => (
+              <div key={index} style={{ flex: 1, textAlign: 'center' }}>
                 <div
-                  title={`Thu ${formatMoney(week.income)}`}
                   style={{
-                    width: 26,
-                    height: `${Math.max(2, (week.income / weekMax) * 100)}%`,
-                    background: '#12B76A',
-                    borderRadius: 6,
-                    opacity: 0.9,
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    justifyContent: 'center',
+                    gap: 8,
+                    height: 140,
                   }}
-                />
-                <div
-                  title={`Chi ${formatMoney(week.expense)}`}
-                  style={{
-                    width: 26,
-                    height: `${Math.max(2, (week.expense / weekMax) * 100)}%`,
-                    background: '#F04438',
-                    borderRadius: 6,
-                    opacity: 0.9,
-                  }}
-                />
+                >
+                  <div
+                    title={`Thu ${formatMoney(bucket.income)}`}
+                    style={{
+                      width: 26,
+                      height: `${Math.max(2, (bucket.income / historyMax) * 100)}%`,
+                      background: '#12B76A',
+                      borderRadius: 6,
+                      opacity: 0.9,
+                    }}
+                  />
+                  <div
+                    title={`Chi ${formatMoney(bucket.expense)}`}
+                    style={{
+                      width: 26,
+                      height: `${Math.max(2, (bucket.expense / historyMax) * 100)}%`,
+                      background: '#F04438',
+                      borderRadius: 6,
+                      opacity: 0.9,
+                    }}
+                  />
+                </div>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {bucket.label}
+                </Typography.Text>
               </div>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                Tuần {index + 1}
-              </Typography.Text>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
         <Space size={20} style={{ marginTop: 12 }}>
           <Space size={6}>
             <span style={{ width: 10, height: 10, borderRadius: 3, background: '#12B76A' }} />

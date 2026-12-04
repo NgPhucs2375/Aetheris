@@ -207,6 +207,10 @@ public sealed class NewFeatureFlowTests : IDisposable
         Assert.True(integrity.Ok);
         Assert.All(integrity.Data.EnumerateArray(), item => Assert.True(item.GetProperty("ok").GetBoolean()));
 
+        var search = Call("vault.search", new { query = "hop dong" });
+        Assert.True(search.Ok);
+        Assert.Single(search.Data.EnumerateArray());
+
         // ---- Vault <-> Finance: transaction linked to encrypted document ----
         var linked = Call("transactions.create", new
         {

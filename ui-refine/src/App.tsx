@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Refine } from '@refinedev/core'
-import { App as AntApp, ConfigProvider, Layout, Menu, Typography } from 'antd'
+import { App as AntApp, ConfigProvider, Layout, Menu, Space, Typography } from 'antd'
 import {
   AppstoreOutlined,
   CalendarOutlined,
@@ -15,6 +15,8 @@ import { FinancePage } from './pages/finance/FinancePage'
 import { VaultPage } from './pages/VaultPage'
 import { SchedulePage } from './pages/schedule/SchedulePage'
 import { SettingsPage } from './pages/SettingsPage'
+import { CommandPalette } from './components/CommandPalette'
+import { NotificationBell } from './components/NotificationBell'
 
 export type PageKey = 'dashboard' | 'finance' | 'vault' | 'schedule' | 'settings'
 
@@ -36,6 +38,7 @@ const pageTitles: Record<PageKey, string> = {
 
 export default function App() {
   const [page, setPage] = useState<PageKey>('dashboard')
+  const [paletteOpen, setPaletteOpen] = useState(false)
 
   return (
     <Refine dataProvider={photinoDataProvider}>
@@ -93,14 +96,24 @@ export default function App() {
                 }}
               >
                 <Typography.Text strong>{pageTitles[page]}</Typography.Text>
-                <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                  {new Date().toLocaleDateString('vi-VN', {
-                    weekday: 'long',
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                  })}
-                </Typography.Text>
+                <Space size={16} align="center">
+                  <Typography.Text
+                    keyboard
+                    onClick={() => setPaletteOpen(true)}
+                    style={{ cursor: 'pointer', fontSize: 11 }}
+                  >
+                    Ctrl K
+                  </Typography.Text>
+                  <NotificationBell />
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                    {new Date().toLocaleDateString('vi-VN', {
+                      weekday: 'long',
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                    })}
+                  </Typography.Text>
+                </Space>
               </Layout.Header>
               <Layout.Content style={{ padding: 28 }}>
                 {page === 'dashboard' && <DashboardPage onNavigate={setPage} />}
@@ -109,6 +122,11 @@ export default function App() {
                 {page === 'schedule' && <SchedulePage />}
                 {page === 'settings' && <SettingsPage />}
               </Layout.Content>
+              <CommandPalette
+                open={paletteOpen}
+                onOpenChange={setPaletteOpen}
+                onNavigate={setPage}
+              />
             </Layout>
           </Layout>
         </AntApp>

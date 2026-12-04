@@ -1,56 +1,57 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { App as AntApp, Button, Card, Col, Input, Row, Space, Statistic, Typography } from 'antd'
 import {
-  App as AntApp,
-  Button,
-  Card,
-  Col,
-  Dropdown,
-  Empty,
-  Input,
-  Row,
-  Select,
-  Space,
-  Statistic,
-  Table,
-  Tag,
-  Typography,
-  Upload,
-} from 'antd'
-import type { TableColumnsType, UploadProps } from 'antd'
-import {
-  DeleteOutlined,
-  DownloadOutlined,
-  EditOutlined,
   InboxOutlined,
-  MoreOutlined,
+  LockOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import {
   api,
-  DocumentStatusColor,
-  DocumentStatusLabel,
   formatBytes,
   type VaultDocumentDto,
+  type VaultIntegrityDto,
+  type VaultSearchResultDto,
 } from '../api'
 import { PageHeader } from '../components/PageHeader'
 import { ImportModal } from './vault/ImportModal'
+import { DocumentTable } from './vault/DocumentTable'
 import { EditDocumentDialog, ExportDialog } from './vault/DocumentDialogs'
+import { PreviewModal } from './vault/PreviewModal'
+import { IntegrityModal } from './vault/IntegrityModal'
+import { UnlockCard } from './vault/UnlockCard'
+import { UnlockModal } from './vault/UnlockModal'
+
+type PendingAction =
+  | { kind: 'preview'; target: VaultDocumentDto }
+  | { kind: 'export'; target: VaultDocumentDto }
+  | { kind: 'integrity' }
+  | null
 
 export function VaultPage() {
   const { message, modal } = AntApp.useApp()
 
   const [documents, setDocuments] = useState<VaultDocumentDto[]>([])
-  const [search, setSearch] = useState('')
+  const [password, setPassword] = useState<string | null>(null)
+
   const [statusFilter, setStatusFilter] = useState<number | undefined>()
-  const [activeTags, setActiveTags] = useState<string[]>([])
+  const [folderFilter, setFolderFilter] = useState<string | undefined>()
+  const [tagFilter, setTagFilter] = useState<string | undefined>()
 
-  const [pendingFile, setPendingFile] = useState<File | null>(null)
-  const [pendingTitle, setPendingTitle] = useState('')
+  const [ftsQuery, setFtsQuery] = useState('')
+  const [ftsResults, setFtsResults] = useState<VaultSearchResultDto[] | null>(null)
+  const [ftsLoading, setFtsLoading] = useState(false)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const highlightTimer = useRef<number | null>(null)
+
   const [importOpen, setImportOpen] = useState(false)
-
   const [exportTarget, setExportTarget] = useState<VaultDocumentDto | null>(null)
   const [editTarget, setEditTarget] = useState<VaultDocumentDto | null>(null)
+  const [previewTarget, setPreviewTarget] = useState<VaultDocumentDto | null>(null)
+  const [integrityLoading, setIntegrityLoading] = useState(false)
+  const [integrityResults, setIntegrityResults] = useState<VaultIntegrityDto[] | null>(null)
+  const [unlockOpen, setUnlockOpen] = useState(false)
+  const [pendingAction, setPendingAction] = useState<PendingAction>(null)
 
   const fail = (reason: unknown) =>
     message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
@@ -64,6 +65,35 @@ export function VaultPage() {
 
   useEffect(load, [])
 
+  useEffect(() => {
+    const query = ftsQuery.trim()
+    if (!query) {
+      setFtsResults(null)
+      setFtsLoading(false)
+      return
+    }
+    setFtsLoading(true)
+    const timer = window.setTimeout(() => {
+      api
+        .searchVault(query)
+        .then(setFtsResults)
+        .catch((reason) => {
+          setFtsResults([])
+          fail(reason)
+        })
+        .finally(() => setFtsLoading(false))
+    }, 400)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ftsQuery])
+
+  useEffect(
+    () => () => {
+      if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
+    },
+    [],
+  )
+
   const allTags = useMemo(() => {
     const tags = new Set<string>()
     documents.forEach((document) => {
@@ -76,24 +106,30 @@ export function VaultPage() {
     return [...tags].sort()
   }, [documents])
 
+  const folderOptions = useMemo(() => {
+    const folders = new Set<string>()
+    documents.forEach((document) => {
+      if (document.folder) folders.add(document.folder)
+    })
+    return [...folders].sort()
+  }, [documents])
+
   const filtered = useMemo(() => {
-    const keyword = search.trim().toLowerCase()
     return documents.filter((document) => {
       if (statusFilter !== undefined && document.status !== statusFilter) return false
-      if (activeTags.length > 0) {
+      if (folderFilter !== undefined && document.folder !== folderFilter) return false
+      if (tagFilter !== undefined) {
         const documentTags = (document.tags ?? '')
           .split(',')
           .map((tag) => tag.trim().toLowerCase())
-        if (!activeTags.every((tag) => documentTags.includes(tag.toLowerCase()))) return false
+        if (!documentTags.includes(tagFilter.toLowerCase())) return false
       }
-      if (!keyword) return true
-      return (
-        document.title.toLowerCase().includes(keyword) ||
-        document.originalFileName.toLowerCase().includes(keyword) ||
-        (document.tags ?? '').toLowerCase().includes(keyword)
-      )
+      if (ftsResults !== null && !ftsResults.some((result) => result.id === document.id)) {
+        return false
+      }
+      return true
     })
-  }, [documents, search, statusFilter, activeTags])
+  }, [documents, statusFilter, folderFilter, tagFilter, ftsResults])
 
   const stats = useMemo(() => {
     const visible = documents.filter((document) => document.status !== 4)
@@ -103,20 +139,61 @@ export function VaultPage() {
     return { count: visible.length, original, encrypted, savings }
   }, [documents])
 
-  const uploadProps: UploadProps = {
-    multiple: false,
-    showUploadList: false,
-    beforeUpload: (file) => {
-      setPendingFile(file as File)
-      setPendingTitle(file.name.replace(/\.[^.]+$/, ''))
-      setImportOpen(true)
-      return Upload.LIST_IGNORE
-    },
+  const runIntegrity = async (pwd: string) => {
+    setIntegrityLoading(true)
+    setIntegrityResults(null)
+    try {
+      const results = await api.checkVaultIntegrity(pwd)
+      setIntegrityResults(results)
+    } catch (reason) {
+      fail(reason)
+    } finally {
+      setIntegrityLoading(false)
+    }
+  }
+
+  const withPassword = (action: Exclude<PendingAction, null>) => {
+    if (password) {
+      if (action.kind === 'preview') setPreviewTarget(action.target)
+      if (action.kind === 'export') setExportTarget(action.target)
+      if (action.kind === 'integrity') runIntegrity(password)
+      return
+    }
+    setPendingAction(action)
+    setUnlockOpen(true)
+  }
+
+  const handleUnlocked = (pwd: string) => {
+    setPassword(pwd)
+    setUnlockOpen(false)
+    const pending = pendingAction
+    setPendingAction(null)
+    if (!pending) return
+    if (pending.kind === 'preview') setPreviewTarget(pending.target)
+    if (pending.kind === 'export') setExportTarget(pending.target)
+    if (pending.kind === 'integrity') runIntegrity(pwd)
+  }
+
+  const closeSearch = () => {
+    setFtsQuery('')
+    setFtsResults(null)
+    setFtsLoading(false)
+  }
+
+  const handlePickResult = (id: string) => {
+    setHighlightId(id)
+    document.getElementById(`vault-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
+    highlightTimer.current = window.setTimeout(() => setHighlightId(null), 2500)
   }
 
   const handleAction = async (document: VaultDocumentDto, key: string) => {
+    if (key === 'preview') {
+      withPassword({ kind: 'preview', target: document })
+      return
+    }
     if (key === 'export') {
-      setExportTarget(document)
+      withPassword({ kind: 'export', target: document })
       return
     }
     if (key === 'edit') {
@@ -162,89 +239,41 @@ export function VaultPage() {
     }
   }
 
-  const columns: TableColumnsType<VaultDocumentDto> = [
-    {
-      title: 'Tài liệu',
-      dataIndex: 'title',
-      render: (_: string, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text strong>{record.title}</Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {record.originalFileName}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: 'Dung lượng',
-      dataIndex: 'originalSizeBytes',
-      width: 180,
-      render: (_: number, record) => (
-        <Typography.Text type="secondary">
-          {formatBytes(record.originalSizeBytes)} → {formatBytes(record.encryptedSizeBytes)}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: 'Tags',
-      dataIndex: 'tags',
-      render: (value: string | null) =>
-        value
-          ? value
-              .split(',')
-              .map((tag) => tag.trim())
-              .filter(Boolean)
-              .map((tag) => <Tag key={tag}>{tag}</Tag>)
-          : '—',
-    },
-    {
-      title: 'Trạng thái',
-      dataIndex: 'status',
-      width: 110,
-      render: (value: number) => (
-        <Tag color={DocumentStatusColor[value]}>{DocumentStatusLabel[value]}</Tag>
-      ),
-    },
-    {
-      title: 'Ngày tạo',
-      dataIndex: 'createdAt',
-      width: 110,
-      render: (value: string) => new Date(value).toLocaleDateString('vi-VN'),
-    },
-    {
-      title: '',
-      key: 'actions',
-      width: 60,
-      render: (_: unknown, record) => (
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: [
-              { key: 'export', icon: <DownloadOutlined />, label: 'Giải mã & tải xuống' },
-              { key: 'edit', icon: <EditOutlined />, label: 'Sửa thông tin' },
-              ...(record.status === 2
-                ? [{ key: 'archive', icon: <SafetyCertificateOutlined />, label: 'Lưu trữ' }]
-                : []),
-              ...(record.status !== 4
-                ? [{ key: 'purge', icon: <DeleteOutlined />, label: 'Xóa vĩnh viễn', danger: true }]
-                : []),
-            ],
-            onClick: ({ key }) => handleAction(record, key).catch(fail),
-          }}
-        >
-          <Button type="text" size="small" icon={<MoreOutlined />} />
-        </Dropdown>
-      ),
-    },
-  ]
-
   return (
     <Space direction="vertical" size={20} style={{ width: '100%' }}>
       <PageHeader
         title="Kho tài liệu"
         subtitle="Nén Zstd + mã hóa AES-256-GCM trong Rust core, metadata lưu SQLite"
-        extra={<Button icon={<ReloadOutlined />} onClick={load}>Làm mới</Button>}
+        extra={
+          <Space wrap>
+            <Input.Search
+              allowClear
+              placeholder="Tìm toàn văn trong tài liệu"
+              style={{ width: 240 }}
+              value={ftsQuery}
+              onChange={(event) => setFtsQuery(event.target.value)}
+              onSearch={setFtsQuery}
+            />
+            {password && (
+              <Button icon={<LockOutlined />} onClick={() => setPassword(null)}>
+                Khóa
+              </Button>
+            )}
+            <Button
+              icon={<SafetyCertificateOutlined />}
+              loading={integrityLoading}
+              onClick={() => withPassword({ kind: 'integrity' })}
+            >
+              Kiểm tra toàn vẹn
+            </Button>
+            <Button icon={<ReloadOutlined />} onClick={load}>
+              Làm mới
+            </Button>
+          </Space>
+        }
       />
+
+      {password === null && <UnlockCard onUnlocked={(pwd) => setPassword(pwd)} />}
 
       <Row gutter={16}>
         <Col span={6}>
@@ -275,16 +304,22 @@ export function VaultPage() {
 
       <Row gutter={16}>
         <Col span={14}>
-          <Card title="Thêm tài liệu">
-            <Upload.Dragger {...uploadProps}>
-              <p style={{ fontSize: 40, margin: 0, color: '#6C5CE7' }}>
-                <InboxOutlined />
-              </p>
-              <p style={{ margin: '8px 0 2px' }}>Kéo thả file vào đây hoặc bấm để chọn</p>
-              <p style={{ margin: 0, color: '#8C8C8C', fontSize: 12 }}>
-                File gốc không được lưu dạng rõ — chỉ file .vault đã mã hóa.
-              </p>
-            </Upload.Dragger>
+          <Card title="Thêm tài liệu" styles={{ body: { minHeight: 140 } }}>
+            <Space direction="vertical" size={12} style={{ width: '100%' }}>
+              <Button
+                type="primary"
+                size="large"
+                icon={<InboxOutlined />}
+                block
+                onClick={() => setImportOpen(true)}
+              >
+                Chọn file để mã hóa (hỗ trợ nhiều file)
+              </Button>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                File gốc không được lưu dạng rõ — chỉ file .vault đã mã hóa. Nội dung văn bản được
+                trích xuất để tìm kiếm toàn văn.
+              </Typography.Text>
+            </Space>
           </Card>
         </Col>
         <Col span={10}>
@@ -302,83 +337,46 @@ export function VaultPage() {
         </Col>
       </Row>
 
-      <Card
-        title={`Danh sách tài liệu (${filtered.length})`}
-        extra={
-          <Space wrap>
-            <Input.Search
-              allowClear
-              placeholder="Tìm tiêu đề, tên file, tag"
-              style={{ width: 240 }}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <Select
-              allowClear
-              placeholder="Trạng thái"
-              style={{ width: 140 }}
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={Object.entries(DocumentStatusLabel).map(([value, label]) => ({
-                value: Number(value),
-                label,
-              }))}
-            />
-          </Space>
-        }
-      >
-        {allTags.length > 0 && (
-          <Space wrap style={{ marginBottom: 12 }}>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Lọc theo tag:
-            </Typography.Text>
-            {allTags.map((tag) => (
-              <Tag.CheckableTag
-                key={tag}
-                checked={activeTags.includes(tag)}
-                onChange={(checked: boolean) =>
-                  setActiveTags((current) =>
-                    checked ? [...current, tag] : current.filter((item) => item !== tag),
-                  )
-                }
-              >
-                {tag}
-              </Tag.CheckableTag>
-            ))}
-          </Space>
-        )}
-        <Table
-          size="small"
-          rowKey="id"
-          columns={columns}
-          dataSource={filtered}
-          pagination={{ pageSize: 10, hideOnSinglePage: true }}
-          locale={{
-            emptyText: (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="Chưa có tài liệu. Kéo thả file để mã hóa và lưu vào vault."
-              />
-            ),
-          }}
-        />
-      </Card>
-
-      <ImportModal
-        open={importOpen}
-        file={pendingFile}
-        defaultTitle={pendingTitle}
-        onClose={() => {
-          setImportOpen(false)
-          setPendingFile(null)
-        }}
-        onImported={load}
+      <DocumentTable
+        documents={filtered}
+        folderOptions={folderOptions}
+        tagOptions={allTags}
+        statusFilter={statusFilter}
+        onStatusFilter={setStatusFilter}
+        folderFilter={folderFilter}
+        onFolderFilter={setFolderFilter}
+        tagFilter={tagFilter}
+        onTagFilter={setTagFilter}
+        ftsQuery={ftsQuery}
+        ftsResults={ftsResults}
+        ftsLoading={ftsLoading}
+        onCloseSearch={closeSearch}
+        onPickResult={handlePickResult}
+        highlightId={highlightId}
+        onAction={(document, key) => handleAction(document, key).catch(fail)}
       />
-      <ExportDialog target={exportTarget} onClose={() => setExportTarget(null)} />
-      <EditDocumentDialog
-        target={editTarget}
-        onClose={() => setEditTarget(null)}
-        onSaved={load}
+
+      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImported={load} />
+      <ExportDialog
+        target={exportTarget}
+        sessionPassword={password}
+        onClose={() => setExportTarget(null)}
+      />
+      <EditDocumentDialog target={editTarget} onClose={() => setEditTarget(null)} onSaved={load} />
+      <PreviewModal target={previewTarget} password={password} onClose={() => setPreviewTarget(null)} />
+      <IntegrityModal
+        open={integrityLoading || integrityResults !== null}
+        loading={integrityLoading}
+        results={integrityResults}
+        onClose={() => setIntegrityResults(null)}
+      />
+      <UnlockModal
+        open={unlockOpen}
+        onClose={() => {
+          setUnlockOpen(false)
+          setPendingAction(null)
+        }}
+        onUnlocked={handleUnlocked}
       />
     </Space>
   )

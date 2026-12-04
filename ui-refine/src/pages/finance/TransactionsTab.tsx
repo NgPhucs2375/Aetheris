@@ -3,15 +3,23 @@ import {
   App as AntApp,
   Button,
   Card,
+  Checkbox,
   Input,
   Popconfirm,
   Select,
   Space,
   Table,
+  Tag,
   Typography,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
+import {
+  DeleteOutlined,
+  EditOutlined,
+  PaperClipOutlined,
+  PlusOutlined,
+  SyncOutlined,
+} from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
   api,
@@ -23,6 +31,13 @@ import {
   type WalletDto,
 } from '../../api'
 import { TransactionFormModal } from './TransactionFormModal'
+
+const RECURRENCE_UNIT_LABEL: Record<string, string> = {
+  daily: 'Hàng ngày',
+  weekly: 'Hàng tuần',
+  monthly: 'Hàng tháng',
+  yearly: 'Hàng năm',
+}
 
 interface TransactionsTabProps {
   wallets: WalletDto[]
@@ -42,6 +57,9 @@ export function TransactionsTab({
   const { message } = AntApp.useApp()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<TransactionTypeValue | undefined>()
+  const [walletFilter, setWalletFilter] = useState<string | undefined>()
+  const [categoryFilter, setCategoryFilter] = useState<string | undefined>()
+  const [recurringOnly, setRecurringOnly] = useState(false)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<TransactionDto | null>(null)
 
@@ -52,6 +70,9 @@ export function TransactionsTab({
     const keyword = search.trim().toLowerCase()
     return transactions.filter((transaction) => {
       if (typeFilter !== undefined && transaction.type !== typeFilter) return false
+      if (walletFilter !== undefined && transaction.walletId !== walletFilter) return false
+      if (categoryFilter !== undefined && transaction.categoryId !== categoryFilter) return false
+      if (recurringOnly && !transaction.isRecurring) return false
       if (!keyword) return true
       return (
         transaction.categoryName.toLowerCase().includes(keyword) ||
@@ -59,7 +80,7 @@ export function TransactionsTab({
         (transaction.note ?? '').toLowerCase().includes(keyword)
       )
     })
-  }, [transactions, search, typeFilter])
+  }, [transactions, search, typeFilter, walletFilter, categoryFilter, recurringOnly])
 
   const remove = async (id: string) => {
     try {
@@ -96,13 +117,44 @@ export function TransactionsTab({
         </Space>
       ),
     },
-    { title: 'Ví', dataIndex: 'walletName', width: 140 },
+    { title: 'Ví', dataIndex: 'walletName', width: 120 },
     { title: 'Ghi chú', dataIndex: 'note', ellipsis: true },
+    {
+      title: 'Định kỳ',
+      dataIndex: 'isRecurring',
+      width: 132,
+      render: (_: unknown, record) => {
+        if (!record.isRecurring) {
+          return <Typography.Text type="secondary">—</Typography.Text>
+        }
+        const interval = record.recurrenceInterval ?? 1
+        return (
+          <Tag icon={<SyncOutlined />} color="purple">
+            {RECURRENCE_UNIT_LABEL[record.recurrenceUnit ?? ''] ?? 'Định kỳ'}
+            {interval > 1 ? ` x${interval}` : ''}
+          </Tag>
+        )
+      },
+    },
+    {
+      title: 'Tài liệu',
+      dataIndex: 'documentTitle',
+      width: 180,
+      render: (_: unknown, record) =>
+        record.documentTitle ? (
+          <Space size={4}>
+            <PaperClipOutlined />
+            <Typography.Text style={{ fontSize: 12 }}>{record.documentTitle}</Typography.Text>
+          </Space>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
     {
       title: 'Số tiền',
       dataIndex: 'amount',
       align: 'right',
-      width: 160,
+      width: 150,
       render: (value: number, record) => (
         <Typography.Text
           strong
@@ -147,38 +199,58 @@ export function TransactionsTab({
     <Card
       title="Sổ giao dịch"
       extra={
-        <Space>
-          <Input.Search
-            allowClear
-            placeholder="Tìm theo danh mục, ví, ghi chú"
-            style={{ width: 240 }}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <Select
-            allowClear
-            placeholder="Loại"
-            style={{ width: 120 }}
-            value={typeFilter}
-            onChange={setTypeFilter}
-            options={[
-              { value: TransactionType.Income, label: 'Thu nhập' },
-              { value: TransactionType.Expense, label: 'Chi tiêu' },
-            ]}
-          />
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditing(null)
-              setOpen(true)
-            }}
-          >
-            Thêm giao dịch
-          </Button>
-        </Space>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => {
+            setEditing(null)
+            setOpen(true)
+          }}
+        >
+          Thêm giao dịch
+        </Button>
       }
     >
+      <Space wrap size={8} style={{ marginBottom: 12 }}>
+        <Select
+          allowClear
+          placeholder="Ví"
+          style={{ width: 150 }}
+          value={walletFilter}
+          onChange={setWalletFilter}
+          options={wallets.map((wallet) => ({ value: wallet.id, label: wallet.name }))}
+        />
+        <Select
+          allowClear
+          placeholder="Danh mục"
+          style={{ width: 170 }}
+          value={categoryFilter}
+          onChange={setCategoryFilter}
+          options={categories.map((category) => ({ value: category.id, label: category.name }))}
+        />
+        <Select
+          allowClear
+          placeholder="Loại"
+          style={{ width: 110 }}
+          value={typeFilter}
+          onChange={setTypeFilter}
+          options={[
+            { value: TransactionType.Income, label: 'Thu' },
+            { value: TransactionType.Expense, label: 'Chi' },
+          ]}
+        />
+        <Checkbox checked={recurringOnly} onChange={(event) => setRecurringOnly(event.target.checked)}>
+          Chỉ giao dịch định kỳ
+        </Checkbox>
+        <Input.Search
+          allowClear
+          placeholder="Tìm theo ghi chú, danh mục"
+          style={{ width: 230 }}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </Space>
+
       <Table
         size="small"
         rowKey="id"

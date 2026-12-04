@@ -8,6 +8,8 @@ import { WalletsCard } from './WalletsCard'
 import { CategoriesCard } from './CategoriesCard'
 import { TransactionsTab } from './TransactionsTab'
 import { ReportsTab } from './ReportsTab'
+import { GoalsCard } from './GoalsCard'
+import { UpcomingBillsCard } from './UpcomingBillsCard'
 
 export function FinancePage() {
   const { message } = AntApp.useApp()
@@ -136,13 +138,19 @@ export function FinancePage() {
                   loading={loading}
                   onRefresh={refresh}
                 />
+                <UpcomingBillsCard />
               </Space>
             ),
           },
           {
+            key: 'goals',
+            label: 'Mục tiêu',
+            children: <GoalsCard />,
+          },
+          {
             key: 'reports',
             label: 'Báo cáo',
-            children: <ReportsTab transactions={transactions} />,
+            children: <ReportsTab transactions={transactions} month={month} onRefresh={refresh} />,
           },
         ]}
       />

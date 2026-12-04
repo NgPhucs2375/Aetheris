@@ -1,11 +1,23 @@
-import { useEffect } from 'react'
-import { App as AntApp, Col, DatePicker, Form, Input, InputNumber, Modal, Row, Select } from 'antd'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  App as AntApp,
+  Col,
+  DatePicker,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Row,
+  Select,
+} from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
-import { api, TaskPriorityLabel, type TaskDto } from '../../api'
+import { api, TaskPriorityLabel, type TaskDto, type VaultDocumentDto } from '../../api'
 
 interface TaskFormModalProps {
   open: boolean
   editing: TaskDto | null
+  tasks: TaskDto[]
+  presetDueDate?: string | null
   onClose: () => void
   onSaved: () => void
 }
@@ -16,11 +28,31 @@ interface TaskFormValues {
   priority: number
   estimatedMinutes: number
   dueDate?: Dayjs
+  tags?: string
+  parentId?: string
+  documentId?: string
+  remindMinutesBefore?: number | null
 }
 
-export function TaskFormModal({ open, editing, onClose, onSaved }: TaskFormModalProps) {
+export function TaskFormModal({
+  open,
+  editing,
+  tasks,
+  presetDueDate,
+  onClose,
+  onSaved,
+}: TaskFormModalProps) {
   const { message } = AntApp.useApp()
   const [form] = Form.useForm<TaskFormValues>()
+  const [docs, setDocs] = useState<VaultDocumentDto[]>([])
+
+  useEffect(() => {
+    if (!open) return
+    api
+      .vault()
+      .then(setDocs)
+      .catch(() => setDocs([]))
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -32,11 +64,57 @@ export function TaskFormModal({ open, editing, onClose, onSaved }: TaskFormModal
         priority: editing.priority,
         estimatedMinutes: editing.estimatedMinutes,
         dueDate: editing.dueDate ? dayjs(editing.dueDate) : undefined,
+        tags: editing.tags ?? undefined,
+        parentId: editing.parentId ?? undefined,
+        documentId: editing.documentId ?? undefined,
+        remindMinutesBefore: editing.remindMinutesBefore ?? undefined,
       })
     } else {
-      form.setFieldsValue({ priority: 2, estimatedMinutes: 30 })
+      form.setFieldsValue({
+        priority: 2,
+        estimatedMinutes: 30,
+        dueDate: presetDueDate ? dayjs(presetDueDate).hour(9).minute(0) : undefined,
+      })
     }
-  }, [open, editing, form])
+  }, [open, editing, form, presetDueDate])
+
+  const excludedParentIds = useMemo(() => {
+    if (!editing) return new Set<string>()
+    const ids = new Set<string>()
+    const stack = [editing.id]
+    while (stack.length > 0) {
+      const current = stack.pop()!
+      tasks.forEach((task) => {
+        if (task.parentId === current && !ids.has(task.id)) {
+          ids.add(task.id)
+          stack.push(task.id)
+        }
+      })
+    }
+    return ids
+  }, [editing, tasks])
+
+  const parentOptions = useMemo(
+    () =>
+      tasks
+        .filter((task) => task.id !== editing?.id && !excludedParentIds.has(task.id))
+        .map((task) => ({ value: task.id, label: task.title })),
+    [tasks, editing, excludedParentIds],
+  )
+
+  const documentOptions = useMemo(() => {
+    const options = docs.map((doc) => ({ value: doc.id, label: doc.title }))
+    if (
+      editing?.documentId &&
+      !docs.some((doc) => doc.id === editing.documentId)
+    ) {
+      options.unshift({
+        value: editing.documentId,
+        label: editing.documentTitle ?? editing.documentId,
+      })
+    }
+    return options
+  }, [docs, editing])
 
   const submit = async () => {
     const values = await form.validateFields()
@@ -46,10 +124,19 @@ export function TaskFormModal({ open, editing, onClose, onSaved }: TaskFormModal
       priority: values.priority,
       estimatedMinutes: values.estimatedMinutes,
       dueDate: values.dueDate?.toISOString(),
+      tags: values.tags?.trim() || undefined,
+      parentId: values.parentId || undefined,
+      documentId: values.documentId || undefined,
+      remindMinutesBefore: values.remindMinutesBefore ?? undefined,
     }
     try {
       if (editing) {
-        await api.updateTask({ ...payload, id: editing.id })
+        await api.updateTask({
+          ...payload,
+          id: editing.id,
+          scheduledStart: editing.scheduledStart ?? undefined,
+          scheduledEnd: editing.scheduledEnd ?? undefined,
+        })
         message.success('Đã cập nhật công việc.')
       } else {
         await api.createTask(payload)
@@ -103,6 +190,46 @@ export function TaskFormModal({ open, editing, onClose, onSaved }: TaskFormModal
         <Form.Item name="dueDate" label="Hạn chót">
           <DatePicker showTime style={{ width: '100%' }} format="DD/MM/YYYY HH:mm" />
         </Form.Item>
+        <Row gutter={12}>
+          <Col span={16}>
+            <Form.Item name="tags" label="Nhãn">
+              <Input placeholder="học, ôn thi" />
+            </Form.Item>
+          </Col>
+          <Col span={8}>
+            <Form.Item
+              name="remindMinutesBefore"
+              label="Nhắc trước"
+              tooltip="Nhắc nhở trước giờ bắt đầu"
+            >
+              <InputNumber style={{ width: '100%' }} min={1} max={10080} placeholder="Phút" />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Row gutter={12}>
+          <Col span={12}>
+            <Form.Item name="parentId" label="Công việc cha">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="Không có"
+                options={parentOptions}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item name="documentId" label="Tài liệu đính kèm">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="Chọn tài liệu từ kho"
+                options={documentOptions}
+              />
+            </Form.Item>
+          </Col>
+        </Row>
       </Form>
     </Modal>
   )

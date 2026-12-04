@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Alert,
   App as AntApp,
@@ -11,6 +11,7 @@ import {
   Radio,
   Row,
   Select,
+  Switch,
 } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import {
@@ -21,8 +22,18 @@ import {
   type CreateTransactionPayload,
   type TransactionDto,
   type TransactionTypeValue,
+  type VaultDocumentDto,
   type WalletDto,
 } from '../../api'
+
+type RecurrenceUnit = 'daily' | 'weekly' | 'monthly' | 'yearly'
+
+const RECURRENCE_UNIT_OPTIONS: { value: RecurrenceUnit; label: string }[] = [
+  { value: 'daily', label: 'Ngày' },
+  { value: 'weekly', label: 'Tuần' },
+  { value: 'monthly', label: 'Tháng' },
+  { value: 'yearly', label: 'Năm' },
+]
 
 interface TransactionFormModalProps {
   open: boolean
@@ -42,6 +53,11 @@ interface TransactionFormValues {
   date: Dayjs
   note?: string
   overrideReason?: string
+  attachmentDocId?: string
+  isRecurring: boolean
+  recurrenceUnit?: RecurrenceUnit
+  recurrenceInterval?: number
+  nextDueDate?: Dayjs
 }
 
 export function TransactionFormModal({
@@ -55,6 +71,15 @@ export function TransactionFormModal({
 }: TransactionFormModalProps) {
   const { message } = AntApp.useApp()
   const [form] = Form.useForm<TransactionFormValues>()
+  const [documents, setDocuments] = useState<VaultDocumentDto[]>([])
+
+  useEffect(() => {
+    if (!open) return
+    api
+      .vault()
+      .then(setDocuments)
+      .catch(() => setDocuments([]))
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -67,11 +92,18 @@ export function TransactionFormModal({
         amount: editing.amount,
         date: dayjs(editing.transactionDate),
         note: editing.note ?? undefined,
+        attachmentDocId: editing.attachmentDocId ?? undefined,
+        isRecurring: editing.isRecurring,
+        recurrenceUnit: (editing.recurrenceUnit as RecurrenceUnit) ?? undefined,
+        recurrenceInterval: editing.recurrenceInterval ?? 1,
+        nextDueDate: editing.nextDueDate ? dayjs(editing.nextDueDate) : undefined,
       })
     } else {
       form.setFieldsValue({
         type: TransactionType.Expense,
         date: dayjs(),
+        isRecurring: false,
+        recurrenceInterval: 1,
       } as Partial<TransactionFormValues>)
     }
   }, [open, editing, form])
@@ -109,6 +141,7 @@ export function TransactionFormModal({
         : undefined,
     ].filter(Boolean)
 
+    const recurring = values.isRecurring === true
     const payload: CreateTransactionPayload = {
       walletId: values.walletId,
       categoryId: values.categoryId,
@@ -116,6 +149,11 @@ export function TransactionFormModal({
       type: values.type,
       transactionDate: values.date.toISOString(),
       note: noteParts.length > 0 ? noteParts.join(' | ') : undefined,
+      attachmentDocId: values.attachmentDocId || undefined,
+      isRecurring: recurring,
+      recurrenceUnit: recurring ? values.recurrenceUnit : undefined,
+      recurrenceInterval: recurring ? values.recurrenceInterval ?? 1 : undefined,
+      nextDueDate: recurring && values.nextDueDate ? values.nextDueDate.toISOString() : undefined,
     }
 
     try {
@@ -143,6 +181,17 @@ export function TransactionFormModal({
     categories
       .filter((category) => category.type === type)
       .map((category) => ({ value: category.id, label: category.name }))
+
+  const documentOptions = documents.map((doc) => ({ value: doc.id, label: doc.title }))
+  if (
+    editing?.attachmentDocId &&
+    !documentOptions.some((option) => option.value === editing.attachmentDocId)
+  ) {
+    documentOptions.unshift({
+      value: editing.attachmentDocId,
+      label: editing.documentTitle ?? editing.attachmentDocId,
+    })
+  }
 
   return (
     <Modal
@@ -215,6 +264,52 @@ export function TransactionFormModal({
         <Form.Item name="note" label="Ghi chú">
           <Input.TextArea rows={2} maxLength={1000} placeholder="VD: Ăn trưa" />
         </Form.Item>
+
+        <Form.Item name="attachmentDocId" label="Tài liệu đính kèm">
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder="Chọn tài liệu từ Kho tài liệu"
+            options={documentOptions}
+          />
+        </Form.Item>
+
+        <Form.Item name="isRecurring" label="Giao dịch định kỳ" valuePropName="checked">
+          <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
+        </Form.Item>
+
+        {watched?.isRecurring && (
+          <Row gutter={12}>
+            <Col span={8}>
+              <Form.Item
+                name="recurrenceUnit"
+                label="Chu kỳ"
+                rules={[{ required: true, message: 'Chọn chu kỳ.' }]}
+              >
+                <Select placeholder="Chọn chu kỳ" options={RECURRENCE_UNIT_OPTIONS} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="recurrenceInterval" label="Lặp mỗi (lần)">
+                <InputNumber min={1} max={60} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item
+                name="nextDueDate"
+                label="Kỳ tiếp theo"
+                tooltip="Để trống để hệ thống tự tính"
+              >
+                <DatePicker
+                  style={{ width: '100%' }}
+                  format="DD/MM/YYYY"
+                  placeholder="Tự động"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+        )}
 
         {projection && (
           <Alert

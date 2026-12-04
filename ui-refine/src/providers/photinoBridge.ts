@@ -81,24 +81,31 @@ const mockCategories = [
 ]
 
 const mockTransactions = [
-  { id: 'tr1', walletId: 'w2', categoryId: 'c3', amount: 18_000_000, type: 1, transactionDate: at(-6, 9, 0), note: 'Lương tháng', walletName: 'Vietcombank', categoryName: 'Lương', categoryColorHex: '#12B76A' },
-  { id: 'tr2', walletId: 'w1', categoryId: 'c1', amount: 85_000, type: 2, transactionDate: at(-4, 12, 15), note: 'Cơm trưa', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438' },
-  { id: 'tr3', walletId: 'w2', categoryId: 'c1', amount: 1_250_000, type: 2, transactionDate: at(-3, 19, 30), note: 'Đi siêu thị', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438' },
-  { id: 'tr4', walletId: 'w2', categoryId: 'c2', amount: 890_000, type: 2, transactionDate: at(-2, 20, 0), note: 'Sách chuyên ngành', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7' },
-  { id: 'tr5', walletId: 'w1', categoryId: 'c1', amount: 65_000, type: 2, transactionDate: at(-1, 8, 30), note: 'Cà phê sáng', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438' },
-  { id: 'tr6', walletId: 'w2', categoryId: 'c2', amount: 720_000, type: 2, transactionDate: at(0, 10, 0), note: 'Khóa học IoT', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7' },
+  { id: 'tr1', walletId: 'w2', categoryId: 'c3', amount: 18_000_000, type: 1, transactionDate: at(-6, 9, 0), note: 'Lương tháng', walletName: 'Vietcombank', categoryName: 'Lương', categoryColorHex: '#12B76A', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
+  { id: 'tr2', walletId: 'w1', categoryId: 'c1', amount: 85_000, type: 2, transactionDate: at(-4, 12, 15), note: 'Cơm trưa', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
+  { id: 'tr3', walletId: 'w2', categoryId: 'c1', amount: 1_250_000, type: 2, transactionDate: at(-3, 19, 30), note: 'Đi siêu thị', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
+  { id: 'tr4', walletId: 'w2', categoryId: 'c2', amount: 890_000, type: 2, transactionDate: at(-2, 20, 0), note: 'Sách chuyên ngành', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7', attachmentDocId: 'd1', documentTitle: 'Hợp đồng thực tập', isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
+  { id: 'tr5', walletId: 'w1', categoryId: 'c1', amount: 65_000, type: 2, transactionDate: at(-1, 8, 30), note: 'Cà phê sáng', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
+  { id: 'tr6', walletId: 'w2', categoryId: 'c2', amount: 720_000, type: 2, transactionDate: at(0, 10, 0), note: 'Khóa học IoT', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
+  { id: 'tr7', walletId: 'w2', categoryId: 'c1', amount: 3_500_000, type: 2, transactionDate: at(-20, 9, 0), note: 'Tiền nhà', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: true, recurrenceUnit: 'monthly', recurrenceInterval: 1, nextDueDate: at(3, 9, 0) },
 ]
 
 const mockVault = [
-  { id: 'd1', title: 'Hợp đồng thực tập', originalFileName: 'hopdong-thuctap.pdf', originalSizeBytes: 2_480_000, encryptedSizeBytes: 1_650_000, tags: 'hop-dong,thuc-tap', status: 2, createdAt: daysAgo(3) },
-  { id: 'd2', title: 'Đề cương đồ án', originalFileName: 'decuong.docx', originalSizeBytes: 860_000, encryptedSizeBytes: 540_000, tags: 'do-an,hoc-tap', status: 3, createdAt: daysAgo(8) },
+  { id: 'd1', title: 'Hợp đồng thực tập', originalFileName: 'hopdong-thuctap.pdf', originalSizeBytes: 2_480_000, encryptedSizeBytes: 1_650_000, tags: 'hop-dong,thuc-tap', status: 2, createdAt: daysAgo(3), folder: 'Hợp đồng', contentType: 'application/pdf', version: 1 },
+  { id: 'd2', title: 'Đề cương đồ án', originalFileName: 'decuong.docx', originalSizeBytes: 860_000, encryptedSizeBytes: 540_000, tags: 'do-an,hoc-tap', status: 3, createdAt: daysAgo(8), folder: 'Học tập', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', version: 1 },
 ]
 
 const mockTasks = [
-  { id: 't1', title: 'Viết chương 3 báo cáo', description: 'Phần kiến trúc + sơ đồ', priority: 4, estimatedMinutes: 90, scheduledStart: at(0, 9, 0), scheduledEnd: at(0, 10, 30), dueDate: at(2, 18, 0), status: 2 },
-  { id: 't2', title: 'Ôn tập IoT', description: null, priority: 2, estimatedMinutes: 45, scheduledStart: at(0, 14, 0), scheduledEnd: at(0, 14, 45), dueDate: null, status: 3 },
-  { id: 't3', title: 'Chuẩn bị demo tuần sau', description: null, priority: 3, estimatedMinutes: 60, scheduledStart: null, scheduledEnd: null, dueDate: at(4, 17, 0), status: 1 },
-  { id: 't4', title: 'Nộp báo cáo tiến độ', description: null, priority: 4, estimatedMinutes: 30, scheduledStart: null, scheduledEnd: null, dueDate: daysAgo(1), status: 5 },
+  { id: 't1', title: 'Viết chương 3 báo cáo', description: 'Phần kiến trúc + sơ đồ', priority: 4, estimatedMinutes: 90, scheduledStart: at(0, 9, 0), scheduledEnd: at(0, 10, 30), dueDate: at(2, 18, 0), status: 2, tags: 'bao-cao,do-an', parentId: null, documentId: 'd2', documentTitle: 'Đề cương đồ án', remindMinutesBefore: 30 },
+  { id: 't2', title: 'Ôn tập IoT', description: null, priority: 2, estimatedMinutes: 45, scheduledStart: at(0, 14, 0), scheduledEnd: at(0, 14, 45), dueDate: null, status: 3, tags: 'hoc-tap', parentId: null, documentId: null, documentTitle: null, remindMinutesBefore: null },
+  { id: 't3', title: 'Chuẩn bị demo tuần sau', description: null, priority: 3, estimatedMinutes: 60, scheduledStart: null, scheduledEnd: null, dueDate: at(4, 17, 0), status: 1, tags: null, parentId: null, documentId: null, documentTitle: null, remindMinutesBefore: null },
+  { id: 't4', title: 'Nộp báo cáo tiến độ', description: null, priority: 4, estimatedMinutes: 30, scheduledStart: null, scheduledEnd: null, dueDate: daysAgo(1), status: 5, tags: 'bao-cao', parentId: null, documentId: null, documentTitle: null, remindMinutesBefore: 15 },
+  { id: 't5', title: 'Đọc chương 1 đề cương', description: 'Việc con của t3', priority: 1, estimatedMinutes: 20, scheduledStart: null, scheduledEnd: null, dueDate: at(3, 17, 0), status: 1, tags: 'hoc-tap', parentId: 't3', documentId: null, documentTitle: null, remindMinutesBefore: null },
+]
+
+const mockGoals = [
+  { id: 'g1', name: 'Mua laptop mới', targetAmount: 25_000_000, currentAmount: 14_500_000, deadline: at(45, 23, 59), createdAt: daysAgo(20) },
+  { id: 'g2', name: 'Quỹ khẩn cấp', targetAmount: 10_000_000, currentAmount: 4_000_000, deadline: null, createdAt: daysAgo(10) },
 ]
 
 function mockResponse(action: string): unknown {
@@ -143,6 +150,20 @@ function mockResponse(action: string): unknown {
   if (action === 'backup.create') {
     return 'C:\\Users\\you\\PersonalWorkspace\\Backups\\workspace-backup-mock.zip'
   }
+  if (action === 'goals.list') return mockGoals
+  if (action === 'transactions.upcoming') {
+    return [
+      { transactionId: 'tr7', categoryName: 'Ăn uống', categoryColorHex: '#F04438', walletName: 'Vietcombank', amount: 3_500_000, type: 2, dueDate: at(3, 9, 0), note: 'Tiền nhà' },
+    ]
+  }
+  if (action === 'vault.unlock') return { setup: false, ok: true }
+  if (action === 'vault.integrity') {
+    return mockVault.map((document) => ({ id: document.id, title: document.title, ok: true, message: null }))
+  }
+  if (action === 'vault.preview') {
+    return { contentType: 'text/plain', base64: btoa('Noi dung mock cua tai lieu da giai ma.'), fileName: 'mock.txt' }
+  }
+  if (action === 'vault.search') return []
   if (action === 'vault.export') return { fileName: 'mock.txt', contentBase64: '' }
   if (action.endsWith('.list')) return []
   return { id: crypto.randomUUID() }

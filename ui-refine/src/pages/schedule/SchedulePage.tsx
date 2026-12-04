@@ -5,6 +5,7 @@ import {
   Card,
   Input,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Table,
@@ -32,8 +33,13 @@ import { PageHeader } from '../../components/PageHeader'
 import { TaskFormModal } from './TaskFormModal'
 import { PreviewModal } from './PreviewModal'
 import { WeekBoard } from './WeekBoard'
+import { MonthCalendarView } from './MonthCalendarView'
+import { TaskStatsRow } from './TaskStatsRow'
+import { TaskTitleCell } from './TaskTitleCell'
 
 const ACTIVE_STATUSES = [1, 2, 3, 5]
+
+type ViewKey = 'Bảng' | 'Tuần' | 'Tháng'
 
 export function SchedulePage() {
   const { message } = AntApp.useApp()
@@ -42,8 +48,11 @@ export function SchedulePage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<number | undefined>()
 
+  const [view, setView] = useState<ViewKey>('Bảng')
+
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TaskDto | null>(null)
+  const [presetDueDate, setPresetDueDate] = useState<string | null>(null)
 
   const [preview, setPreview] = useState<SchedulePreviewDto | null>(null)
   const [previewing, setPreviewing] = useState(false)
@@ -100,31 +109,31 @@ export function SchedulePage() {
     }
   }
 
-  const runPreview = async () => {
+  const runPreview = () => {
     setPreviewing(true)
-    try {
-      setPreview(await api.previewSchedule())
-    } catch (reason) {
-      fail(reason)
-    } finally {
-      setPreviewing(false)
-    }
+    return api
+      .previewSchedule()
+      .then(setPreview)
+      .catch(fail)
+      .finally(() => setPreviewing(false))
+  }
+
+  const openCreate = (dueDate: string | null = null) => {
+    setEditing(null)
+    setPresetDueDate(dueDate)
+    setFormOpen(true)
+  }
+
+  const closeForm = () => {
+    setFormOpen(false)
+    setPresetDueDate(null)
   }
 
   const columns: TableColumnsType<TaskDto> = [
     {
       title: 'Công việc',
       dataIndex: 'title',
-      render: (_: string, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text strong>{record.title}</Typography.Text>
-          {record.description && (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {record.description}
-            </Typography.Text>
-          )}
-        </Space>
-      ),
+      render: (_: string, record) => <TaskTitleCell task={record} />,
     },
     {
       title: 'Ưu tiên',
@@ -186,6 +195,7 @@ export function SchedulePage() {
               icon={<EditOutlined />}
               onClick={() => {
                 setEditing(record)
+                setPresetDueDate(null)
                 setFormOpen(true)
               }}
             />
@@ -234,15 +244,17 @@ export function SchedulePage() {
         title="Công việc"
         subtitle="Backlog, chuyển trạng thái theo FSM và xếp lịch tự động bằng Rust solver"
         extra={
-          <Space>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setEditing(null)
-                setFormOpen(true)
-              }}
-            >
+          <Space wrap>
+            <Segmented
+              value={view}
+              onChange={(value) => setView(value as ViewKey)}
+              options={[
+                { label: 'Bảng', value: 'Bảng' },
+                { label: 'Tuần', value: 'Tuần' },
+                { label: 'Tháng', value: 'Tháng' },
+              ]}
+            />
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()}>
               Tạo công việc
             </Button>
             <Button
@@ -265,58 +277,66 @@ export function SchedulePage() {
         ))}
       </Space>
 
-      <Card
-        title="Đầu việc"
-        extra={
-          <Space>
-            <Input.Search
-              allowClear
-              placeholder="Tìm công việc"
-              style={{ width: 220 }}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <Select
-              allowClear
-              placeholder="Trạng thái"
-              style={{ width: 140 }}
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={Object.entries(TaskStatusLabel).map(([value, label]) => ({
-                value: Number(value),
-                label,
-              }))}
-            />
-          </Space>
-        }
-      >
-        <Table
-          size="small"
-          rowKey="id"
-          columns={columns}
-          dataSource={filtered}
-          pagination={{ pageSize: 8, hideOnSinglePage: true }}
-          locale={{
-            emptyText: (
-              <Space direction="vertical" size={4}>
-                <Typography.Text type="secondary">Chưa có công việc.</Typography.Text>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  Tạo task với thời lượng và độ ưu tiên, rồi chạy "Xếp lịch tự động".
-                </Typography.Text>
-              </Space>
-            ),
-          }}
-        />
-      </Card>
+      <TaskStatsRow tasks={tasks} />
 
-      <Card title="Lịch tuần này">
-        <WeekBoard tasks={tasks} />
-      </Card>
+      {view === 'Bảng' && (
+        <Card
+          title="Đầu việc"
+          extra={
+            <Space>
+              <Input.Search
+                allowClear
+                placeholder="Tìm công việc"
+                style={{ width: 220 }}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              <Select
+                allowClear
+                placeholder="Trạng thái"
+                style={{ width: 140 }}
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={Object.entries(TaskStatusLabel).map(([value, label]) => ({
+                  value: Number(value),
+                  label,
+                }))}
+              />
+            </Space>
+          }
+        >
+          <Table
+            size="small"
+            rowKey="id"
+            columns={columns}
+            dataSource={filtered}
+            pagination={{ pageSize: 8, hideOnSinglePage: true }}
+            locale={{
+              emptyText:
+                'Chưa có công việc. Tạo task với thời lượng và độ ưu tiên, rồi chạy "Xếp lịch tự động".',
+            }}
+          />
+        </Card>
+      )}
+
+      {view === 'Tuần' && (
+        <Card title="Lịch tuần này">
+          <WeekBoard tasks={tasks} onReload={load} />
+        </Card>
+      )}
+
+      {view === 'Tháng' && (
+        <Card title="Lịch tháng">
+          <MonthCalendarView tasks={tasks} onPickDate={openCreate} />
+        </Card>
+      )}
 
       <TaskFormModal
         open={formOpen}
         editing={editing}
-        onClose={() => setFormOpen(false)}
+        tasks={tasks}
+        presetDueDate={presetDueDate}
+        onClose={closeForm}
         onSaved={load}
       />
       <PreviewModal

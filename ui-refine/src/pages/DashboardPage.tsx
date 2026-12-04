@@ -8,7 +8,7 @@ import {
   WalletOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
-import { api, formatMoney, type DashboardSummaryDto, type TaskDto, type TransactionDto, TransactionType, TaskStatusColor, TaskStatusLabel } from '../api'
+import { api, formatMoney, type DashboardSummaryDto, type TaskDto, type TransactionDto, type UpcomingBillDto, TransactionType, TaskStatusColor, TaskStatusLabel } from '../api'
 import { PageHeader } from '../components/PageHeader'
 import type { PageKey } from '../App'
 
@@ -20,6 +20,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [summary, setSummary] = useState<DashboardSummaryDto | null>(null)
   const [tasks, setTasks] = useState<TaskDto[]>([])
   const [transactions, setTransactions] = useState<TransactionDto[]>([])
+  const [bills, setBills] = useState<UpcomingBillDto[]>([])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -28,11 +29,13 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       api.dashboard(),
       api.tasks(),
       api.transactions(now.year(), now.month() + 1),
+      api.upcomingBills(14),
     ])
-      .then(([summaryData, taskData, transactionData]) => {
+      .then(([summaryData, taskData, transactionData, billData]) => {
         setSummary(summaryData)
         setTasks(taskData)
         setTransactions(transactionData)
+        setBills(billData)
       })
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : 'Không tải được tổng quan.'),
@@ -287,6 +290,63 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   </Space>
                 ))}
               </Space>
+            )}
+          </Card>
+        </Col>
+      </Row>
+      <Row gutter={16}>
+        <Col span={24}>
+          <Card
+            title="Sắp đến hạn"
+            extra={
+              <Button type="link" size="small" onClick={() => onNavigate('finance')}>
+                Xem Tài chính →
+              </Button>
+            }
+          >
+            {bills.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có khoản sắp đến hạn." />
+            ) : (
+              <Row gutter={16}>
+                {bills.slice(0, 3).map((bill) => {
+                  const left = Math.max(
+                    dayjs(bill.dueDate).startOf('day').diff(dayjs().startOf('day'), 'day'),
+                    0,
+                  )
+                  const urgent = left <= 3
+                  return (
+                    <Col span={8} key={bill.transactionId}>
+                      <Space direction="vertical" size={2}>
+                        <Space size={8}>
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: '50%',
+                              background: bill.categoryColorHex ?? '#8C8C8C',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <Typography.Text strong>{bill.note ?? bill.categoryName}</Typography.Text>
+                        </Space>
+                        <Typography.Text style={{ fontSize: 13 }}>
+                          {formatMoney(bill.amount)}
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {' '}
+                            · {bill.walletName}
+                          </Typography.Text>
+                        </Typography.Text>
+                        <Typography.Text
+                          style={{ fontSize: 12, color: urgent ? '#F04438' : undefined }}
+                          type={urgent ? undefined : 'secondary'}
+                        >
+                          {left > 0 ? `còn ${left} ngày` : 'hôm nay'}
+                        </Typography.Text>
+                      </Space>
+                    </Col>
+                  )
+                })}
+              </Row>
             )}
           </Card>
         </Col>

@@ -26,6 +26,7 @@ using PersonalWorkspace.Application.VaultDocuments.Commands.ManageDocument;
 using PersonalWorkspace.Application.VaultDocuments.Queries.ExportDocument;
 using PersonalWorkspace.Application.VaultDocuments.Queries.GetVaultDocuments;
 using PersonalWorkspace.Application.VaultDocuments.Queries.PreviewDocument;
+using PersonalWorkspace.Application.VaultDocuments.Queries.SearchVault;
 using PersonalWorkspace.Application.VaultDocuments.Queries.UnlockVault;
 using PersonalWorkspace.Application.VaultDocuments.Queries.VerifyVaultIntegrity;
 using PersonalWorkspace.Application.Wallets.Commands.CreateWallet;
@@ -276,6 +277,9 @@ internal static class WebMessageRouter
                     return await mediator.Send(new PreviewDocumentQuery(payload.Id, payload.Password));
                 }
 
+            case "vault.search":
+                return await mediator.Send(new SearchVaultQuery(Payload<SearchVaultPayload>(payloadJson).Query));
+
             case "settings.get":
                 return await mediator.Send(new GetSettingsQuery());
 
@@ -374,6 +378,8 @@ internal static class WebMessageRouter
     private sealed record PasswordPayload(string Password);
 
     private sealed record PreviewPayload(Guid Id, string Password);
+
+    private sealed record SearchVaultPayload(string Query);
 
     private sealed record WorkHoursPayload(List<WorkPeriodDto>? Periods);
 }
