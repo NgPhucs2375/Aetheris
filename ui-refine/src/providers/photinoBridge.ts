@@ -20,7 +20,15 @@ const pending = new Map<string, PendingRequest>()
 let bridgeReady = false
 
 function getBridge(): PhotinoExternal | undefined {
-  return (window as unknown as { external?: PhotinoExternal }).external
+  const candidate = (window as unknown as { external?: Partial<PhotinoExternal> }).external
+  if (
+    candidate &&
+    typeof candidate.sendMessage === 'function' &&
+    typeof candidate.receiveMessage === 'function'
+  ) {
+    return candidate as PhotinoExternal
+  }
+  return undefined
 }
 
 function ensureBridge(bridge: PhotinoExternal): void {
@@ -51,16 +59,21 @@ function ensureBridge(bridge: PhotinoExternal): void {
 }
 
 function mockResponse(action: string): unknown {
-  switch (action) {
-    case 'system.ping':
-      return { pong: true, version: 'browser-dev' }
-    case 'wallets.list':
-      return []
-    case 'wallets.create':
-      return { id: crypto.randomUUID() }
-    default:
-      return {}
+  if (action === 'system.ping') return { pong: true, version: 'browser-dev' }
+  if (action === 'dashboard.summary') {
+    return {
+      monthIncome: 0,
+      monthExpense: 0,
+      walletTotal: 0,
+      vaultCount: 0,
+      activeTaskCount: 0,
+      budgetAlerts: [],
+    }
   }
+  if (action === 'schedule.preview') return { assignments: [], unassigned: [] }
+  if (action.endsWith('.list')) return []
+  if (action === 'vault.export') return { fileName: 'mock.txt', contentBase64: '' }
+  return { id: crypto.randomUUID() }
 }
 
 export function invoke<T>(action: string, payload: unknown = {}): Promise<T> {

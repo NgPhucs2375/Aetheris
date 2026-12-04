@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Refine } from '@refinedev/core'
-import { ConfigProvider, Layout, Menu, Typography } from 'antd'
+import { App as AntApp, ConfigProvider, Layout, Menu, Typography } from 'antd'
 import { photinoDataProvider } from './providers/PhotinoDataProvider'
 import { appTheme } from './theme/theme'
 import { DashboardPage } from './pages/DashboardPage'
@@ -23,7 +23,8 @@ export default function App() {
   return (
     <Refine dataProvider={photinoDataProvider}>
       <ConfigProvider theme={appTheme}>
-        <Layout style={{ minHeight: '100vh' }}>
+        <AntApp>
+          <Layout style={{ minHeight: '100vh' }}>
           <Layout.Sider
             width={220}
             theme="light"
@@ -66,6 +67,7 @@ export default function App() {
             </Layout.Content>
           </Layout>
         </Layout>
+        </AntApp>
       </ConfigProvider>
     </Refine>
   )
