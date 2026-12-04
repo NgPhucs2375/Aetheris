@@ -15,6 +15,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\Aetheris
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
 OutputDir=..\release
 OutputBaseFilename=Aetheris-Setup-{#MyAppVersion}
 Compression=lzma2
@@ -25,10 +26,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Languages]
-Name: "vietnamese"; MessagesFile: "compiler:Languages\Vietnamese.isl"
+Name: "vietnamese"; MessagesFile: "Vietnamese.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Tạo biểu tượng ngoài Desktop"; GroupDescription: "Tùy chọn:"
+Name: "desktopicon"; Description: "Tạo biểu tượng ngoài Desktop"; GroupDescription: "Tùy chọn:"; Flags: checkedonce
 
 [Files]
 ; Yêu cầu đã chạy scripts/package.ps1 trước để có thư mục này

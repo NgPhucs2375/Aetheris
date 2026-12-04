@@ -25,7 +25,7 @@ Native core: Rust (zstd + AES-256-GCM + Argon2id, scheduler greedy + backtrackin
 powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -Version 1.0.0
 ```
 
-Kết quả: `release/Aetheris-1.0.0-win-x64.zip` (~40 MB). Muốn bộ cài có shortcut + uninstall: cài Inno Setup (`winget install JRSoftware.InnoSetup`), chạy package.ps1 trước rồi `ISCC.exe installer\aetheris.iss`.
+Kết quả: `release/Aetheris-1.0.0-win-x64.zip` (~40 MB) và **bộ cài** `release/Aetheris-Setup-1.0.0.exe` (~31 MB) — shortcut Desktop + Start Menu, uninstall trong Apps, wizard tiếng Việt, **cài per-user không cần quyền admin**. Lệnh tạo Setup: cài Inno Setup (`winget install JRSoftware.InnoSetup`), chạy package.ps1 trước rồi `"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\aetheris.iss`. Gỡ cài giữ lại `workspace.db` (dữ liệu người dùng) — xóa tay nếu muốn sạch hoàn toàn.
 
 ## Kiến trúc
 
