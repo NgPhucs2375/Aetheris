@@ -51,7 +51,7 @@ export function MonthCalendarView({ tasks, onPickDate }: MonthCalendarViewProps)
               gap: 4,
               overflow: 'hidden',
               whiteSpace: 'nowrap',
-              background: '#F4F2FF',
+              background: '#EFF6FF',
               borderRadius: 4,
               padding: '1px 5px',
             }}
@@ -67,7 +67,7 @@ export function MonthCalendarView({ tasks, onPickDate }: MonthCalendarViewProps)
               }}
             />
             {task.scheduledStart && (
-              <span style={{ fontSize: 10, color: '#6C5CE7', fontWeight: 600, flexShrink: 0 }}>
+              <span style={{ fontSize: 10, color: '#1D4ED8', fontWeight: 600, flexShrink: 0 }}>
                 {dayjs(task.scheduledStart).format('HH:mm')}
               </span>
             )}

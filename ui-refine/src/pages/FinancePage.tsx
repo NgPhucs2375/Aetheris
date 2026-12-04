@@ -393,7 +393,7 @@ export function FinancePage() {
             }
           </Form.Item>
           <Form.Item name="colorHex" label="Màu hiển thị">
-            <Input placeholder="#6C5CE7" maxLength={9} />
+            <Input placeholder="#1D4ED8" maxLength={9} />
           </Form.Item>
         </Form>
       </Modal>

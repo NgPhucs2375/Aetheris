@@ -111,7 +111,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
           setFileList((current) => current.filter((item) => item.uid !== file.uid))
         }}
       >
-        <p style={{ fontSize: 40, margin: 0, color: '#6C5CE7' }}>
+        <p style={{ fontSize: 40, margin: 0, color: '#1D4ED8' }}>
           <InboxOutlined />
         </p>
         <p style={{ margin: '8px 0 2px' }}>Kéo thả nhiều file vào đây hoặc bấm để chọn</p>

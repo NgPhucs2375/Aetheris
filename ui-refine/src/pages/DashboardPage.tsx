@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, Col, Empty, Progress, Row, Space, Statistic, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Col, Empty, Progress, Row, Skeleton, Space, Statistic, Tag, Typography } from 'antd'
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -56,6 +56,20 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     [tasks],
   )
 
+  if (!summary && !error) {
+    return (
+      <Space direction="vertical" size={20} style={{ width: '100%' }}>
+        <PageHeader
+          title="Tổng quan"
+          subtitle="Toàn cảnh tài chính, kho tài liệu và lịch làm việc của bạn"
+        />
+        <Card>
+          <Skeleton active paragraph={{ rows: 8 }} />
+        </Card>
+      </Space>
+    )
+  }
+
   return (
     <Space direction="vertical" size={20} style={{ width: '100%' }}>
       <PageHeader
@@ -97,7 +111,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         <Col span={6}>
           <Card>
             <Space align="center" size={14}>
-              <div style={iconBox('#EFEBFF', '#6C5CE7')}>
+              <div style={iconBox('#EFF6FF', '#1D4ED8')}>
                 <WalletOutlined />
               </div>
               <Statistic
@@ -113,7 +127,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             <Row gutter={12} wrap={false}>
               <Col flex="auto">
                 <Space size={8} align="center">
-                  <div style={smallIconBox('#EFEBFF', '#6C5CE7')}>
+                  <div style={smallIconBox('#EFF6FF', '#1D4ED8')}>
                     <FileProtectOutlined />
                   </div>
                   <div>
@@ -205,7 +219,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 {upcoming.map((task) => (
                   <Space key={task.id} style={{ width: '100%', justifyContent: 'space-between' }}>
                     <Space>
-                      <span style={{ color: '#6C5CE7', fontWeight: 600 }}>
+                      <span style={{ color: '#1D4ED8', fontWeight: 600 }}>
                         {dayjs(task.scheduledStart).format('HH:mm')}
                       </span>
                       <Typography.Text>{task.title}</Typography.Text>

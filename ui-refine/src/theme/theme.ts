@@ -2,16 +2,16 @@ import type { ThemeConfig } from 'antd'
 
 export const appTheme: ThemeConfig = {
   token: {
-    colorPrimary: '#6C5CE7',
-    colorInfo: '#6C5CE7',
+    colorPrimary: '#1D4ED8',
+    colorInfo: '#0284C7',
     colorSuccess: '#12B76A',
     colorWarning: '#F79009',
     colorError: '#F04438',
-    colorBgLayout: '#F6F6FA',
+    colorBgLayout: '#F8FAFC',
     colorBgContainer: '#FFFFFF',
-    colorBorderSecondary: '#ECECF3',
-    colorText: '#1D1D29',
-    colorTextSecondary: '#6B6B7B',
+    colorBorderSecondary: '#E2E8F0',
+    colorText: '#0F172A',
+    colorTextSecondary: '#475569',
     borderRadius: 10,
     borderRadiusLG: 14,
     controlHeight: 36,
@@ -21,29 +21,29 @@ export const appTheme: ThemeConfig = {
     Layout: {
       siderBg: '#FFFFFF',
       headerBg: '#FFFFFF',
-      bodyBg: '#F6F6FA',
+      bodyBg: '#F8FAFC',
     },
     Menu: {
-      itemSelectedBg: '#EFEBFF',
-      itemSelectedColor: '#4B3FBF',
+      itemSelectedBg: '#EFF6FF',
+      itemSelectedColor: '#1E40AF',
       itemBorderRadius: 10,
       itemMarginInline: 12,
       itemHeight: 42,
     },
     Card: {
-      boxShadowTertiary: '0 1px 2px rgba(29, 29, 41, 0.05)',
+      boxShadowTertiary: '0 1px 2px rgba(15, 23, 42, 0.05)',
     },
     Table: {
-      headerBg: '#FAFAFD',
-      headerColor: '#6B6B7B',
-      rowHoverBg: '#FAFAFF',
+      headerBg: '#F8FAFC',
+      headerColor: '#475569',
+      rowHoverBg: '#F0F9FF',
     },
     Statistic: {
       contentFontSize: 22,
     },
     Tabs: {
-      itemSelectedColor: '#4B3FBF',
-      inkBarColor: '#6C5CE7',
+      itemSelectedColor: '#1E40AF',
+      inkBarColor: '#1D4ED8',
     },
   },
 }

@@ -51,7 +51,7 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
   const openCreate = () => {
     setEditing(null)
     form.resetFields()
-    form.setFieldsValue({ type: TransactionType.Expense, colorHex: '#6C5CE7' })
+    form.setFieldsValue({ type: TransactionType.Expense, colorHex: '#1D4ED8' })
     setOpen(true)
   }
 
@@ -174,7 +174,7 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
                     showInfo={false}
                     status={percent >= 100 ? 'exception' : 'normal'}
                     strokeColor={
-                      percent >= 100 ? '#F04438' : percent >= 75 ? '#F79009' : category.colorHex ?? '#6C5CE7'
+                      percent >= 100 ? '#F04438' : percent >= 75 ? '#F79009' : category.colorHex ?? '#1D4ED8'
                     }
                   />
                 )}

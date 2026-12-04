@@ -118,7 +118,7 @@ export function NotificationBell() {
           key,
           label: (
             <Space size={8}>
-              {dot(isRead(key) ? '#D9D9D9' : '#6C5CE7')}
+              {dot(isRead(key) ? '#D9D9D9' : '#1D4ED8')}
               <Typography.Text {...textProps(key)}>
                 {task.title} — {dayjs(task.scheduledStart).format('HH:mm')}
               </Typography.Text>

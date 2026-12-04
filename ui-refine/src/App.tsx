@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons'
 import { photinoDataProvider } from './providers/PhotinoDataProvider'
 import { appTheme } from './theme/theme'
+import aetherisLogo from './assets/Aetheris.svg'
 import { DashboardPage } from './pages/DashboardPage'
 import { FinancePage } from './pages/finance/FinancePage'
 import { VaultPage } from './pages/VaultPage'
@@ -55,34 +56,37 @@ export default function App() {
               breakpoint="lg"
               style={{ borderRight: '1px solid var(--pw-border)' }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '20px 24px 28px' }}>
-                <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    flexShrink: 0,
-                    borderRadius: 10,
-                    background: 'var(--pw-primary)',
-                    color: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: 700,
-                    fontSize: 14,
-                  }}
-                >
-                  PW
-                </div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: collapsed ? '20px 0 24px' : '18px 20px 24px',
+                  justifyContent: collapsed ? 'center' : 'flex-start',
+                }}
+              >
+                <img
+                  src={aetherisLogo}
+                  alt="Aetheris"
+                  width={36}
+                  height={36}
+                  style={{ flexShrink: 0, borderRadius: 10 }}
+                />
                 {!collapsed && (
                   <div style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>
-                    <Typography.Text strong style={{ fontSize: 15 }}>
-                      Personal Workspace
-                    </Typography.Text>
-                    <div>
-                      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                        Local-first
-                      </Typography.Text>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: 16,
+                        letterSpacing: '-0.01em',
+                        lineHeight: '20px',
+                      }}
+                    >
+                      Aetheris
                     </div>
+                    <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                      Local-first workspace
+                    </Typography.Text>
                   </div>
                 )}
               </div>
@@ -129,11 +133,13 @@ export default function App() {
                 </Space>
               </Layout.Header>
               <Layout.Content style={{ padding: 28, minWidth: 0, overflowX: 'auto' }}>
-                {page === 'dashboard' && <DashboardPage onNavigate={setPage} />}
-                {page === 'finance' && <FinancePage />}
-                {page === 'vault' && <VaultPage />}
-                {page === 'schedule' && <SchedulePage />}
-                {page === 'settings' && <SettingsPage />}
+                <div key={page} className="pw-page-enter">
+                  {page === 'dashboard' && <DashboardPage onNavigate={setPage} />}
+                  {page === 'finance' && <FinancePage />}
+                  {page === 'vault' && <VaultPage />}
+                  {page === 'schedule' && <SchedulePage />}
+                  {page === 'settings' && <SettingsPage />}
+                </div>
               </Layout.Content>
               <CommandPalette
                 open={paletteOpen}

@@ -139,10 +139,10 @@ export function CommandPalette({ open, onOpenChange, onNavigate }: CommandPalett
                 padding: '10px 12px',
                 borderRadius: 10,
                 cursor: 'pointer',
-                background: index === active ? '#EFEBFF' : 'transparent',
+                background: index === active ? '#EFF6FF' : 'transparent',
               }}
             >
-              <span style={{ color: index === active ? '#4B3FBF' : '#6C5CE7', fontSize: 16 }}>
+              <span style={{ color: index === active ? '#1E40AF' : '#1D4ED8', fontSize: 16 }}>
                 {command.icon}
               </span>
               <Typography.Text strong={index === active}>{command.title}</Typography.Text>

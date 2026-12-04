@@ -105,7 +105,7 @@ const mockWallets = [
 
 const mockCategories = [
   { id: 'c1', name: 'Ăn uống', type: 2, monthlyLimit: 3_000_000, colorHex: '#F04438' },
-  { id: 'c2', name: 'Học tập', type: 2, monthlyLimit: 1_500_000, colorHex: '#6C5CE7' },
+  { id: 'c2', name: 'Học tập', type: 2, monthlyLimit: 1_500_000, colorHex: '#1D4ED8' },
   { id: 'c3', name: 'Lương', type: 1, monthlyLimit: null, colorHex: '#12B76A' },
 ]
 
@@ -113,9 +113,9 @@ const mockTransactions: TransactionDto[] = [
   { id: 'tr1', walletId: 'w2', categoryId: 'c3', amount: 18_000_000, type: 1, transactionDate: at(-6, 9, 0), note: 'Lương tháng', walletName: 'Vietcombank', categoryName: 'Lương', categoryColorHex: '#12B76A', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
   { id: 'tr2', walletId: 'w1', categoryId: 'c1', amount: 85_000, type: 2, transactionDate: at(-4, 12, 15), note: 'Cơm trưa', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
   { id: 'tr3', walletId: 'w2', categoryId: 'c1', amount: 1_250_000, type: 2, transactionDate: at(-3, 19, 30), note: 'Đi siêu thị', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
-  { id: 'tr4', walletId: 'w2', categoryId: 'c2', amount: 890_000, type: 2, transactionDate: at(-2, 20, 0), note: 'Sách chuyên ngành', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7', attachmentDocId: 'd1', documentTitle: 'Hợp đồng thực tập', isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
+  { id: 'tr4', walletId: 'w2', categoryId: 'c2', amount: 890_000, type: 2, transactionDate: at(-2, 20, 0), note: 'Sách chuyên ngành', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#1D4ED8', attachmentDocId: 'd1', documentTitle: 'Hợp đồng thực tập', isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
   { id: 'tr5', walletId: 'w1', categoryId: 'c1', amount: 65_000, type: 2, transactionDate: at(-1, 8, 30), note: 'Cà phê sáng', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
-  { id: 'tr6', walletId: 'w2', categoryId: 'c2', amount: 720_000, type: 2, transactionDate: at(0, 10, 0), note: 'Khóa học IoT', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
+  { id: 'tr6', walletId: 'w2', categoryId: 'c2', amount: 720_000, type: 2, transactionDate: at(0, 10, 0), note: 'Khóa học IoT', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#1D4ED8', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
   { id: 'tr7', walletId: 'w2', categoryId: 'c1', amount: 3_500_000, type: 2, transactionDate: at(-20, 9, 0), note: 'Tiền nhà', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: true, recurrenceUnit: 'monthly', recurrenceInterval: 1, nextDueDate: at(3, 9, 0), isAdjustment: false },
 ]
 

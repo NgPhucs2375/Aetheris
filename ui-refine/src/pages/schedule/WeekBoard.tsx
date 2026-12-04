@@ -114,19 +114,27 @@ export function WeekBoard({ tasks, onReload, onPickSlot }: WeekBoardProps) {
           display: 'flex',
           alignItems: 'center',
           gap: 6,
-          background: '#F4F2FF',
-          borderLeft: `3px solid ${PRIORITY_HEX[task.priority] ?? '#8c8c8c'}`,
+          background: '#EFF6FF',
           borderRadius: 4,
           padding: '2px 6px',
           fontSize: 11,
           lineHeight: '16px',
-          color: '#3F3670',
+          color: '#1E3A8A',
           cursor: 'grab',
           overflow: 'hidden',
           whiteSpace: 'nowrap',
         }}
       >
-        <span style={{ fontWeight: 600, color: '#6C5CE7', flexShrink: 0 }}>
+        <span
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            background: PRIORITY_HEX[task.priority] ?? '#8c8c8c',
+            flexShrink: 0,
+          }}
+        />
+        <span style={{ fontWeight: 600, color: '#1D4ED8', flexShrink: 0 }}>
           {start.format('HH:mm')}
         </span>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{task.title}</span>
@@ -149,12 +157,12 @@ export function WeekBoard({ tasks, onReload, onPickSlot }: WeekBoardProps) {
                 textAlign: 'center',
                 padding: '6px 4px',
                 borderRadius: 6,
-                background: isToday ? '#EFEBFF' : undefined,
+                background: isToday ? '#EFF6FF' : undefined,
               }}
             >
               <Typography.Text
                 strong
-                style={{ fontSize: 12, color: isToday ? '#4B3FBF' : undefined }}
+                style={{ fontSize: 12, color: isToday ? '#1E40AF' : undefined }}
               >
                 {dayNames[day.day() === 0 ? 6 : day.day() - 1]} {day.format('DD/MM')}
               </Typography.Text>
@@ -208,8 +216,8 @@ export function WeekBoard({ tasks, onReload, onPickSlot }: WeekBoardProps) {
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 2,
-                    background: active ? '#EFEBFF' : undefined,
-                    boxShadow: active ? 'inset 0 0 0 2px rgba(108, 92, 231, 0.35)' : undefined,
+                    background: active ? '#EFF6FF' : undefined,
+                    boxShadow: active ? 'inset 0 0 0 2px rgba(29, 78, 216, 0.35)' : undefined,
                     cursor: 'pointer',
                   }}
                 >
@@ -257,13 +265,21 @@ export function WeekBoard({ tasks, onReload, onPickSlot }: WeekBoardProps) {
                 gap: 6,
                 background: '#FFFFFF',
                 border: '1px solid var(--pw-border)',
-                borderLeft: `3px solid ${PRIORITY_HEX[task.priority] ?? '#8c8c8c'}`,
                 borderRadius: 6,
                 padding: '3px 10px',
                 fontSize: 12,
                 cursor: 'grab',
               }}
             >
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: PRIORITY_HEX[task.priority] ?? '#8c8c8c',
+                  flexShrink: 0,
+                }}
+              />
               {task.title}
             </div>
           ))}

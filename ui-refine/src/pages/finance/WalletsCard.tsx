@@ -143,8 +143,8 @@ export function WalletsCard({ wallets, onRefresh }: WalletsCardProps) {
             const avatarText = brand ? brand.short : wallet.name.charAt(0).toUpperCase()
             const avatarBackground = wallet.isArchived
               ? '#F0F0F5'
-              : (brand?.background ?? '#EFEBFF')
-            const avatarColor = wallet.isArchived ? '#8C8C8C' : (brand?.color ?? '#4B3FBF')
+              : (brand?.background ?? '#EFF6FF')
+            const avatarColor = wallet.isArchived ? '#8C8C8C' : (brand?.color ?? '#1E40AF')
             return (
               <Col span={12} key={wallet.id}>
                 <Card

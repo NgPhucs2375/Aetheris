@@ -19,7 +19,7 @@ export function TaskTitleCell({ task }: TaskTitleCellProps) {
       <Space size={4} style={{ marginInlineStart: task.parentId ? 8 : 0 }}>
         {task.parentId && (
           <>
-            <SubnodeOutlined style={{ color: '#6C5CE7' }} />
+            <SubnodeOutlined style={{ color: '#1D4ED8' }} />
             <Tag color="purple" style={{ marginInlineEnd: 0 }}>
               Việc con
             </Tag>

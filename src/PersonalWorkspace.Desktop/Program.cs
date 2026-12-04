@@ -50,7 +50,7 @@ internal static class Program
             ?? Path.Combine(AppContext.BaseDirectory, "ui", "index.html");
 
         var window = new PhotinoWindow()
-            .SetTitle("Personal Workspace")
+            .SetTitle("Aetheris — Local-first Personal Workspace")
             .SetUseOsDefaultSize(false)
             .SetSize(1280, 800)
             .Center()

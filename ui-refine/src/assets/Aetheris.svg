@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  
+  <rect x="4" y="4" width="248" height="248" rx="54" fill="url(#platinumBg)" stroke="#CBD5E1" stroke-width="4" />
+
+  
+  <circle cx="128" cy="128" r="78" fill="url(#waterHalo)" opacity="0.18" />
+
+  
+  <path d="M96 58L58 198H86L116 84L96 58Z" fill="url(#graphiteBlade)" />
+  <path d="M160 58L198 198H170L140 84L160 58Z" fill="url(#graphiteBlade)" />
+
+  
+  <path d="M104 92C122 118 134 146 168 184L154 198C124 166 112 138 88 106L104 92Z" fill="url(#springFlow)" />
+
+  
+  <circle cx="128" cy="54" r="7.5" fill="#0284C7" />
+
+  <defs>
+    <linearGradient id="platinumBg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" />
+      <stop offset="1" stop-color="#F1F5F9" />
+    </linearGradient>
+    <radialGradient id="waterHalo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(128 128) rotate(90) scale(78)">
+      <stop stop-color="#0284C7" />
+      <stop offset="1" stop-color="#F8FAFC" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="graphiteBlade" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0F172A" />
+      <stop offset="1" stop-color="#475569" />
+    </linearGradient>
+    <linearGradient id="springFlow" x1="88" y1="92" x2="168" y2="198" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0EA5E9" />
+      <stop offset="1" stop-color="#1D4ED8" />
+    </linearGradient>
+  </defs>
+</svg>
