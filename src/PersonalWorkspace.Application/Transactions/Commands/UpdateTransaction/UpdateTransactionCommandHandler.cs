@@ -1,0 +1,87 @@
+using MediatR;
+using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Domain.Enums;
+using PersonalWorkspace.Domain.Exceptions;
+
+namespace PersonalWorkspace.Application.Transactions.Commands.UpdateTransaction;
+
+public sealed class UpdateTransactionCommandHandler : IRequestHandler<UpdateTransactionCommand, Unit>
+{
+    private readonly IApplicationDbContext _context;
+
+    public UpdateTransactionCommandHandler(IApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<Unit> Handle(UpdateTransactionCommand request, CancellationToken cancellationToken)
+    {
+        var transaction = await _context.Transactions.FindAsync([request.Id], cancellationToken)
+                          ?? throw new DomainException("Giao dịch không tồn tại.");
+
+        var oldWallet = await _context.Wallets.FindAsync([transaction.WalletId], cancellationToken)
+                        ?? throw new DomainException("Ví cũ không tồn tại.");
+
+        var newWallet = await _context.Wallets.FindAsync([request.WalletId], cancellationToken)
+                        ?? throw new DomainException("Ví mới không tồn tại.");
+
+        var category = await _context.Categories.FindAsync([request.CategoryId], cancellationToken)
+                       ?? throw new DomainException("Danh mục không tồn tại.");
+
+        if (category.Type != request.Type)
+        {
+            throw new DomainException("Loại giao dịch không khớp với danh mục.");
+        }
+
+        Revert(oldWallet, transaction.Amount, transaction.Type);
+        Apply(newWallet, request.Amount, request.Type);
+
+        transaction.WalletId = request.WalletId;
+        transaction.CategoryId = request.CategoryId;
+        transaction.Amount = request.Amount;
+        transaction.Type = request.Type;
+        transaction.TransactionDate = request.TransactionDate ?? transaction.TransactionDate;
+        transaction.Note = request.Note;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Unit.Value;
+    }
+
+    private static void Revert(Domain.Entities.Wallet wallet, decimal amount, TransactionType type)
+    {
+        wallet.Balance += type == TransactionType.Income ? -amount : amount;
+    }
+
+    private static void Apply(Domain.Entities.Wallet wallet, decimal amount, TransactionType type)
+    {
+        wallet.Balance += type == TransactionType.Income ? amount : -amount;
+    }
+}
+
+public sealed class DeleteTransactionCommandHandler : IRequestHandler<DeleteTransactionCommand, Unit>
+{
+    private readonly IApplicationDbContext _context;
+
+    public DeleteTransactionCommandHandler(IApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<Unit> Handle(DeleteTransactionCommand request, CancellationToken cancellationToken)
+    {
+        var transaction = await _context.Transactions.FindAsync([request.Id], cancellationToken)
+                          ?? throw new DomainException("Giao dịch không tồn tại.");
+
+        var wallet = await _context.Wallets.FindAsync([transaction.WalletId], cancellationToken)
+                     ?? throw new DomainException("Ví không tồn tại.");
+
+        wallet.Balance += transaction.Type == TransactionType.Income
+            ? -transaction.Amount
+            : transaction.Amount;
+
+        _context.Transactions.Remove(transaction);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
+    }
+}

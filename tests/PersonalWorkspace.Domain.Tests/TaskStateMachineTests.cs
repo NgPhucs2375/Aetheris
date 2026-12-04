@@ -67,6 +67,16 @@ public class TaskStateMachineTests
     }
 
     [Fact]
+    public void Backlog_task_past_due_can_become_overdue()
+    {
+        var machine = new TaskStateMachine(TaskStatus.Backlog);
+
+        machine.MarkOverdue();
+
+        Assert.Equal(TaskStatus.Overdue, machine.State);
+    }
+
+    [Fact]
     public void Any_active_state_can_be_cancelled()
     {
         var machine = new TaskStateMachine(TaskStatus.InProgress);

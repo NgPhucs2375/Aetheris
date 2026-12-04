@@ -32,6 +32,7 @@ public sealed class GetTransactionsQueryHandler
             .OrderByDescending(transaction => transaction.TransactionDate)
             .Select(transaction => new TransactionDto(
                 transaction.Id,
+                transaction.WalletId,
                 transaction.CategoryId,
                 transaction.Amount,
                 transaction.Type,

@@ -25,6 +25,7 @@ public sealed class TaskStateMachine
 
         _machine.Configure(TaskStatus.Backlog)
             .Permit(Trigger.Schedule, TaskStatus.Scheduled)
+            .Permit(Trigger.MarkOverdue, TaskStatus.Overdue)
             .Permit(Trigger.Cancel, TaskStatus.Cancelled);
 
         _machine.Configure(TaskStatus.Scheduled)

@@ -4,6 +4,7 @@ namespace PersonalWorkspace.Application.Transactions.Queries.GetTransactions;
 
 public sealed record TransactionDto(
     Guid Id,
+    Guid WalletId,
     Guid CategoryId,
     decimal Amount,
     TransactionType Type,

@@ -1,6 +1,8 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Domain.StateMachines;
+using TaskStatus = PersonalWorkspace.Domain.Enums.TaskStatus;
 
 namespace PersonalWorkspace.Application.ScheduleTasks.Queries.GetTasks;
 
@@ -19,10 +21,41 @@ public sealed class GetTasksQueryHandler : IRequestHandler<GetTasksQuery, IReadO
         GetTasksQuery request,
         CancellationToken cancellationToken)
     {
-        return await _context.ScheduleTasks
-            .AsNoTracking()
+        var tasks = await _context.ScheduleTasks
             .OrderBy(task => task.ScheduledStart ?? DateTime.MaxValue)
             .ThenByDescending(task => task.Priority)
+            .ToListAsync(cancellationToken);
+
+        var now = DateTime.Now;
+        var changed = false;
+
+        foreach (var task in tasks)
+        {
+            if (task.DueDate is null
+                || task.DueDate.Value >= now
+                || task.Status is TaskStatus.Completed or TaskStatus.Cancelled or TaskStatus.Overdue)
+            {
+                continue;
+            }
+
+            // A task already rescheduled into a future slot stays Scheduled.
+            if (task.ScheduledEnd is not null && task.ScheduledEnd.Value > now)
+            {
+                continue;
+            }
+
+            var machine = new TaskStateMachine(task.Status);
+            machine.MarkOverdue();
+            task.Status = machine.State;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return tasks
             .Select(task => new TaskDto(
                 task.Id,
                 task.Title,
@@ -33,6 +66,6 @@ public sealed class GetTasksQueryHandler : IRequestHandler<GetTasksQuery, IReadO
                 task.ScheduledEnd,
                 task.DueDate,
                 task.Status))
-            .ToListAsync(cancellationToken);
+            .ToList();
     }
 }

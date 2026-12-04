@@ -1,21 +1,28 @@
 using System.Text.Json;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
+using PersonalWorkspace.Application.Backup;
 using PersonalWorkspace.Application.Categories.Commands.CreateCategory;
+using PersonalWorkspace.Application.Categories.Commands.UpdateCategory;
 using PersonalWorkspace.Application.Categories.Queries.GetCategories;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Application.Dashboard.Queries.GetDashboardSummary;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.CreateTask;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.TransitionTask;
+using PersonalWorkspace.Application.ScheduleTasks.Commands.UpdateTask;
 using PersonalWorkspace.Application.ScheduleTasks.Queries.GetTasks;
 using PersonalWorkspace.Application.Scheduling.Commands.ApplySchedule;
 using PersonalWorkspace.Application.Scheduling.Commands.PreviewSchedule;
+using PersonalWorkspace.Application.Settings;
 using PersonalWorkspace.Application.Transactions.Commands.CreateTransaction;
+using PersonalWorkspace.Application.Transactions.Commands.UpdateTransaction;
 using PersonalWorkspace.Application.Transactions.Queries.GetTransactions;
 using PersonalWorkspace.Application.VaultDocuments.Commands.ImportDocument;
+using PersonalWorkspace.Application.VaultDocuments.Commands.ManageDocument;
 using PersonalWorkspace.Application.VaultDocuments.Queries.ExportDocument;
 using PersonalWorkspace.Application.VaultDocuments.Queries.GetVaultDocuments;
 using PersonalWorkspace.Application.Wallets.Commands.CreateWallet;
+using PersonalWorkspace.Application.Wallets.Commands.UpdateWallet;
 using PersonalWorkspace.Application.Wallets.Queries.GetWallets;
 using PersonalWorkspace.Domain.Enums;
 
@@ -137,6 +144,83 @@ internal static class WebMessageRouter
                     return await mediator.Send(new ApplyScheduleCommand(payload.Assignments ?? []));
                 }
 
+            case "wallets.update":
+                {
+                    var payload = Payload<UpdateWalletPayload>(payloadJson);
+                    return await mediator.Send(new UpdateWalletCommand(payload.Id, payload.Name, payload.Currency));
+                }
+
+            case "wallets.archive":
+                {
+                    var payload = Payload<ArchiveWalletPayload>(payloadJson);
+                    return await mediator.Send(new ArchiveWalletCommand(payload.Id, payload.Archived));
+                }
+
+            case "categories.update":
+                {
+                    var payload = Payload<UpdateCategoryPayload>(payloadJson);
+                    return await mediator.Send(new UpdateCategoryCommand(
+                        payload.Id,
+                        payload.Name,
+                        payload.MonthlyLimit,
+                        payload.ColorHex));
+                }
+
+            case "transactions.update":
+                {
+                    var payload = Payload<UpdateTransactionPayload>(payloadJson);
+                    return await mediator.Send(new UpdateTransactionCommand(
+                        payload.Id,
+                        payload.WalletId,
+                        payload.CategoryId,
+                        payload.Amount,
+                        payload.Type,
+                        payload.TransactionDate,
+                        payload.Note));
+                }
+
+            case "transactions.delete":
+                return await mediator.Send(new DeleteTransactionCommand(Payload<IdPayload>(payloadJson).Id));
+
+            case "vault.update":
+                {
+                    var payload = Payload<UpdateDocumentPayload>(payloadJson);
+                    return await mediator.Send(new UpdateDocumentCommand(payload.Id, payload.Title, payload.Tags));
+                }
+
+            case "vault.archive":
+                return await mediator.Send(new ArchiveDocumentCommand(Payload<IdPayload>(payloadJson).Id));
+
+            case "vault.purge":
+                return await mediator.Send(new PurgeDocumentCommand(Payload<IdPayload>(payloadJson).Id));
+
+            case "tasks.update":
+                {
+                    var payload = Payload<UpdateTaskPayload>(payloadJson);
+                    return await mediator.Send(new UpdateTaskCommand(
+                        payload.Id,
+                        payload.Title,
+                        payload.Description,
+                        payload.Priority,
+                        payload.EstimatedMinutes,
+                        payload.DueDate));
+                }
+
+            case "tasks.delete":
+                return await mediator.Send(new DeleteTaskCommand(Payload<IdPayload>(payloadJson).Id));
+
+            case "settings.get":
+                return await mediator.Send(new GetSettingsQuery());
+
+            case "settings.workhours.update":
+                {
+                    var payload = Payload<WorkHoursPayload>(payloadJson);
+                    return await mediator.Send(new UpdateWorkHoursCommand(payload.Periods ?? []));
+                }
+
+            case "backup.create":
+                return await mediator.Send(new CreateBackupCommand());
+
             default:
                 throw new InvalidOperationException($"Unknown action '{action}'.");
         }
@@ -171,4 +255,33 @@ internal static class WebMessageRouter
         DateTime? ScheduledEnd);
 
     private sealed record ApplySchedulePayload(List<ScheduleAssignmentDto>? Assignments);
+
+    private sealed record UpdateWalletPayload(Guid Id, string Name, string Currency);
+
+    private sealed record ArchiveWalletPayload(Guid Id, bool Archived);
+
+    private sealed record UpdateCategoryPayload(Guid Id, string Name, decimal? MonthlyLimit, string? ColorHex);
+
+    private sealed record UpdateTransactionPayload(
+        Guid Id,
+        Guid WalletId,
+        Guid CategoryId,
+        decimal Amount,
+        TransactionType Type,
+        DateTime? TransactionDate,
+        string? Note);
+
+    private sealed record IdPayload(Guid Id);
+
+    private sealed record UpdateDocumentPayload(Guid Id, string Title, string? Tags);
+
+    private sealed record UpdateTaskPayload(
+        Guid Id,
+        string Title,
+        string? Description,
+        TaskPriority Priority,
+        int EstimatedMinutes,
+        DateTime? DueDate);
+
+    private sealed record WorkHoursPayload(List<WorkPeriodDto>? Periods);
 }
