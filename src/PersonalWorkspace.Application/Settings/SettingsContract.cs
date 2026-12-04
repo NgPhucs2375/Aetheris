@@ -16,3 +16,8 @@ public sealed record GetSettingsQuery : IRequest<SettingsDto>;
 public sealed record UpdateWorkHoursCommand(IReadOnlyList<WorkPeriodDto> Periods) : IRequest<Unit>;
 
 public sealed record UpdateExchangeRatesCommand(IReadOnlyList<ExchangeRateDto> Rates) : IRequest<Unit>;
+
+public sealed record UpdateVaultRootCommand(string Path, bool MigrateExisting = true)
+    : IRequest<VaultRootUpdateResult>;
+
+public sealed record VaultRootUpdateResult(string VaultRootPath, int MigratedFiles);

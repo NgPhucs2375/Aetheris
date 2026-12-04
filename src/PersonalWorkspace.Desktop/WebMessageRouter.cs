@@ -38,6 +38,7 @@ using PersonalWorkspace.Application.VaultDocuments.Queries.SearchVault;
 using PersonalWorkspace.Application.VaultDocuments.Queries.UnlockVault;
 using PersonalWorkspace.Application.VaultDocuments.Queries.VerifyVaultIntegrity;
 using PersonalWorkspace.Application.Wallets.Commands.CreateWallet;
+using Photino.NET;
 using PersonalWorkspace.Application.Wallets.Commands.DeleteWallet;
 using PersonalWorkspace.Application.Wallets.Commands.UpdateWallet;
 using PersonalWorkspace.Application.Wallets.Queries.GetWallets;
@@ -60,7 +61,7 @@ internal static class WebMessageRouter
         return options;
     }
 
-    public static string Handle(string message, IServiceProvider services)
+    public static string Handle(string message, IServiceProvider services, PhotinoWindow? window = null)
     {
         string? requestId = null;
         try
@@ -73,6 +74,27 @@ internal static class WebMessageRouter
             var payloadJson = root.TryGetProperty("payload", out var payloadElement)
                 ? payloadElement.GetRawText()
                 : "{}";
+
+            // Hộp thoại native phải chạy trên UI thread, trước Task.Run (tránh deadlock Invoke).
+            if (action == "dialog.pickfolder")
+            {
+                if (window is null)
+                {
+                    throw new InvalidOperationException(
+                        "Chọn thư mục chỉ khả dụng trong ứng dụng desktop.");
+                }
+
+                string? defaultPath = null;
+                using (var scope = services.CreateScope())
+                {
+                    var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+                    defaultPath = mediator.Send(new GetSettingsQuery()).GetAwaiter().GetResult().VaultRootPath;
+                }
+
+                var picked = window.ShowOpenFolder("Chọn thư mục lưu Kho tài liệu", defaultPath);
+                var folder = picked.Length > 0 ? picked[0] : null;
+                return Serialize(new EnvelopeResponse(requestId, true, new { path = folder }, []));
+            }
 
             var data = Task.Run(() => DispatchAsync(action, payloadJson, services)).GetAwaiter().GetResult();
 
@@ -319,6 +341,13 @@ internal static class WebMessageRouter
                     return await mediator.Send(new UpdateExchangeRatesCommand(payload.Rates ?? []));
                 }
 
+            case "settings.vaultroot.update":
+                {
+                    var payload = Payload<UpdateVaultRootPayload>(payloadJson);
+                    return await mediator.Send(
+                        new UpdateVaultRootCommand(payload.Path ?? string.Empty, payload.MigrateExisting ?? true));
+                }
+
             case "backup.create":
                 return await mediator.Send(new CreateBackupCommand());
 
@@ -480,6 +509,8 @@ internal static class WebMessageRouter
     private sealed record WorkHoursPayload(List<WorkPeriodDto>? Periods);
 
     private sealed record ExchangeRatesPayload(List<ExchangeRateDto>? Rates);
+
+    private sealed record UpdateVaultRootPayload(string? Path, bool? MigrateExisting);
 
     private sealed record CreateTemplatePayload(
         string Name,

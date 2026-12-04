@@ -38,8 +38,9 @@ internal static class Program
             .SetNotificationsEnabled(true)
             .RegisterWebMessageReceivedHandler((sender, message) =>
             {
-                var response = WebMessageRouter.Handle(message, provider);
-                ((PhotinoWindow)sender).SendWebMessage(response);
+                if (sender is not PhotinoWindow window) return;
+                var response = WebMessageRouter.Handle(message, provider, window);
+                window.SendWebMessage(response);
             })
             .Load(contentLocation);
 

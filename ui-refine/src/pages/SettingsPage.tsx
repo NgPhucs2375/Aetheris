@@ -4,15 +4,23 @@ import {
   App as AntApp,
   Button,
   Card,
+  Checkbox,
   Col,
   Form,
+  Input,
   InputNumber,
   Row,
   Space,
   TimePicker,
   Typography,
 } from 'antd'
-import { DeleteOutlined, PlusOutlined, SaveOutlined, CloudDownloadOutlined } from '@ant-design/icons'
+import {
+  DeleteOutlined,
+  PlusOutlined,
+  SaveOutlined,
+  CloudDownloadOutlined,
+  FolderOpenOutlined,
+} from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { api, type ExchangeRateDto, type WorkPeriod } from '../api'
 import { PageHeader } from '../components/PageHeader'
@@ -37,6 +45,10 @@ export function SettingsPage() {
   const [form] = Form.useForm<{ periods: PeriodFormValues[] }>()
   const [ratesForm] = Form.useForm<RatesFormValues>()
   const [vaultRootPath, setVaultRootPath] = useState('')
+  const [vaultDraft, setVaultDraft] = useState('')
+  const [migrateVaultFiles, setMigrateVaultFiles] = useState(true)
+  const [savingVaultRoot, setSavingVaultRoot] = useState(false)
+  const [pickingFolder, setPickingFolder] = useState(false)
   const [coreVersion, setCoreVersion] = useState('…')
   const [saving, setSaving] = useState(false)
   const [savingRates, setSavingRates] = useState(false)
@@ -49,6 +61,7 @@ export function SettingsPage() {
       .getSettings()
       .then((settings) => {
         setVaultRootPath(settings.vaultRootPath)
+        setVaultDraft(settings.vaultRootPath)
         setExchangeRates(settings.exchangeRates ?? [])
         ratesForm.setFieldsValue({ rates: settings.exchangeRates ?? [] })
         form.setFieldsValue({
@@ -94,6 +107,36 @@ export function SettingsPage() {
       message.error(reason instanceof Error ? reason.message : 'Không tạo được bản sao lưu.')
     } finally {
       setBackingUp(false)
+    }
+  }
+
+  const pickVaultFolder = async () => {
+    setPickingFolder(true)
+    try {
+      const picked = await api.pickFolder()
+      if (picked) setVaultDraft(picked)
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không mở được hộp thoại chọn thư mục.')
+    } finally {
+      setPickingFolder(false)
+    }
+  }
+
+  const saveVaultRoot = async () => {
+    setSavingVaultRoot(true)
+    try {
+      const result = await api.updateVaultRoot(vaultDraft.trim(), migrateVaultFiles)
+      setVaultRootPath(result.vaultRootPath)
+      setVaultDraft(result.vaultRootPath)
+      message.success(
+        result.migratedFiles > 0
+          ? `Đã đổi thư mục lưu và chuyển ${result.migratedFiles} file .vault sang ổ mới.`
+          : 'Đã lưu thư mục lưu Kho tài liệu.',
+      )
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không lưu được thư mục.')
+    } finally {
+      setSavingVaultRoot(false)
     }
   }
 
@@ -184,10 +227,46 @@ export function SettingsPage() {
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
             <Card title="Kho tài liệu">
               <Space direction="vertical" size={10} style={{ width: '100%' }}>
-                <Typography.Text type="secondary">Thư mục lưu file .vault</Typography.Text>
-                <Typography.Text copyable code style={{ fontSize: 12 }}>
-                  {vaultRootPath}
+                <Typography.Text type="secondary">
+                  Thư mục lưu file .vault. Máy nhiều ổ đĩa có thể trỏ sang ổ còn dung lượng.
                 </Typography.Text>
+                <Space.Compact style={{ width: '100%' }}>
+                  <Input
+                    value={vaultDraft}
+                    onChange={(event) => setVaultDraft(event.target.value)}
+                    placeholder="VD: D:\AetherisVault"
+                    style={{ fontSize: 12 }}
+                  />
+                  <Button
+                    icon={<FolderOpenOutlined />}
+                    loading={pickingFolder}
+                    onClick={() => pickVaultFolder()}
+                  >
+                    Chọn…
+                  </Button>
+                </Space.Compact>
+                <Checkbox
+                  checked={migrateVaultFiles}
+                  onChange={(event) => setMigrateVaultFiles(event.target.checked)}
+                >
+                  <Typography.Text style={{ fontSize: 12 }}>
+                    Chuyển các file .vault hiện có sang thư mục mới
+                  </Typography.Text>
+                </Checkbox>
+                <Button
+                  type="primary"
+                  icon={<SaveOutlined />}
+                  loading={savingVaultRoot}
+                  disabled={!vaultDraft.trim() || vaultDraft.trim() === vaultRootPath}
+                  onClick={() => saveVaultRoot()}
+                >
+                  Lưu vị trí
+                </Button>
+                {vaultDraft.trim() !== vaultRootPath && (
+                  <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                    Đang dùng: {vaultRootPath || '—'}
+                  </Typography.Text>
+                )}
                 <Alert
                   type="info"
                   showIcon

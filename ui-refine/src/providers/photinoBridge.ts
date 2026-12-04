@@ -138,6 +138,7 @@ const mockGoals = [
 ]
 
 let mockLockedMonth: string | null = null
+let mockVaultRoot = 'C:\\Users\\you\\PersonalVault'
 
 const mockTemplates = [
   { id: 'tp1', name: 'Tiền nhà', type: 2, walletId: 'w2', walletName: 'Vietcombank', categoryId: 'c1', categoryName: 'Ăn uống', amount: 3_500_000, note: 'Chuyển khoản chủ nhà', dayOfMonth: 5 },
@@ -224,7 +225,7 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
         { start: '13:30', end: '17:30' },
         { start: '19:30', end: '22:00' },
       ],
-      vaultRootPath: 'C:\\Users\\you\\PersonalVault',
+      vaultRootPath: mockVaultRoot,
       exchangeRates: [
         { currency: 'USD', rateToVnd: 25450 },
         { currency: 'EUR', rateToVnd: 27400 },
@@ -233,6 +234,17 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
         { currency: 'CNY', rateToVnd: 3450 },
       ],
     }
+  }
+  if (action === 'dialog.pickfolder') {
+    return { path: 'D:\\AetherisVault' }
+  }
+  if (action === 'settings.vaultroot.update') {
+    const p = payload as { path?: string; migrateExisting?: boolean }
+    if (!p.path || !/^[a-zA-Z]:[\\/]/.test(p.path)) {
+      throw new Error('Đường dẫn phải tuyệt đối, ví dụ D:\\AetherisVault.')
+    }
+    mockVaultRoot = p.path
+    return { vaultRootPath: p.path, migratedFiles: p.migrateExisting ? mockVault.length : 0 }
   }
   if (action === 'backup.create') {
     return 'C:\\Users\\you\\PersonalWorkspace\\Backups\\workspace-backup-mock.zip'

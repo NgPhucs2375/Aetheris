@@ -220,6 +220,11 @@ export interface SettingsDto {
   exchangeRates: ExchangeRateDto[]
 }
 
+export interface VaultRootUpdateResult {
+  vaultRootPath: string
+  migratedFiles: number
+}
+
 export interface CreateTransactionPayload {
   walletId: string
   categoryId: string
@@ -386,6 +391,12 @@ export const api = {
     invoke<null>('settings.workhours.update', { periods }),
   updateExchangeRates: (rates: ExchangeRateDto[]) =>
     invoke<null>('settings.exchangerates.update', { rates }),
+  updateVaultRoot: (path: string, migrateExisting: boolean) =>
+    invoke<VaultRootUpdateResult>('settings.vaultroot.update', { path, migrateExisting }),
+  pickFolder: async () => {
+    const result = await invoke<{ path: string | null }>('dialog.pickfolder')
+    return result?.path ?? null
+  },
   createBackup: () => invoke<string>('backup.create'),
 
   templates: () => invoke<LedgerTemplateDto[]>('templates.list'),
