@@ -108,7 +108,7 @@ const mockGoals = [
   { id: 'g2', name: 'Quỹ khẩn cấp', targetAmount: 10_000_000, currentAmount: 4_000_000, deadline: null, createdAt: daysAgo(10) },
 ]
 
-function mockResponse(action: string): unknown {
+function mockResponse(action: string, payload: unknown = {}): unknown {
   if (action === 'system.ping') return { pong: true, version: '1.0.0 (mock)' }
   if (action === 'dashboard.summary') {
     return {
@@ -124,9 +124,50 @@ function mockResponse(action: string): unknown {
       ],
     }
   }
-  if (action === 'wallets.list') return mockWallets
-  if (action === 'categories.list') return mockCategories
-  if (action === 'transactions.list') return mockTransactions
+  if (action === 'wallets.list') return [...mockWallets]
+  if (action === 'categories.list') return [...mockCategories]
+  if (action === 'transactions.list') {
+    const p = payload as { year: number; month: number }
+    return mockTransactions
+      .filter((t) => {
+        const d = new Date(t.transactionDate)
+        return d.getFullYear() === p.year && d.getMonth() + 1 === p.month
+      })
+      .map((t) => ({ ...t }))
+  }
+  if (action === 'transactions.create') {
+    const p = payload as {
+      walletId: string
+      categoryId: string
+      amount: number
+      type: number
+      transactionDate: string
+      note?: string
+    }
+    const wallet = mockWallets.find((w) => w.id === p.walletId)
+    const category = mockCategories.find((c) => c.id === p.categoryId)
+    const tx = {
+      id: 'tr-new-' + Date.now(),
+      walletId: p.walletId,
+      categoryId: p.categoryId,
+      amount: p.amount,
+      type: p.type,
+      transactionDate: p.transactionDate,
+      note: p.note ?? null,
+      walletName: wallet?.name ?? '',
+      categoryName: category?.name ?? '',
+      categoryColorHex: category?.colorHex ?? null,
+      attachmentDocId: null,
+      documentTitle: null,
+      isRecurring: false,
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      nextDueDate: null,
+    }
+    mockTransactions.unshift(tx)
+    if (wallet) wallet.balance += p.type === 1 ? p.amount : -p.amount
+    return { id: tx.id, walletBalance: wallet?.balance ?? 0, budgetStatus: null }
+  }
   if (action === 'vault.list') return mockVault
   if (action === 'tasks.list') return mockTasks
   if (action === 'schedule.preview') {
@@ -181,7 +222,7 @@ export function invoke<T>(action: string, payload: unknown = {}): Promise<T> {
   const bridge = getBridge()
 
   if (!bridge) {
-    return Promise.resolve(mockResponse(action) as T)
+    return Promise.resolve(mockResponse(action, payload) as T)
   }
 
   ensureBridge(bridge)

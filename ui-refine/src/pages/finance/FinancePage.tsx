@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { App as AntApp, Card, Col, DatePicker, Row, Space, Statistic, Tabs, Typography } from 'antd'
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  WalletOutlined,
+} from '@ant-design/icons'
 import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
 import { api, TransactionType, type CategoryDto, type TransactionDto, type WalletDto } from '../../api'
 import { PageHeader } from '../../components/PageHeader'
 import { WalletsCard } from './WalletsCard'
 import { CategoriesCard } from './CategoriesCard'
+import { QuickEntryRow } from './QuickEntryRow'
 import { TransactionsTab } from './TransactionsTab'
 import { ReportsTab } from './ReportsTab'
 import { GoalsCard } from './GoalsCard'
@@ -67,6 +73,25 @@ export function FinancePage() {
     [wallets],
   )
 
+  const iconBadge = (background: string, color: string, icon: ReactNode) => (
+    <span
+      style={{
+        display: 'inline-flex',
+        width: 34,
+        height: 34,
+        borderRadius: 10,
+        background,
+        color,
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: 16,
+        marginRight: 10,
+      }}
+    >
+      {icon}
+    </span>
+  )
+
   return (
     <Space direction="vertical" size={20} style={{ width: '100%' }}>
       <PageHeader
@@ -89,6 +114,7 @@ export function FinancePage() {
               title="Tổng thu (tháng)"
               value={`${new Intl.NumberFormat('vi-VN').format(income)} ₫`}
               valueStyle={{ color: '#12B76A' }}
+              prefix={iconBadge('rgba(18,183,106,0.12)', '#12B76A', <ArrowUpOutlined />)}
             />
           </Card>
         </Col>
@@ -98,6 +124,7 @@ export function FinancePage() {
               title="Tổng chi (tháng)"
               value={`${new Intl.NumberFormat('vi-VN').format(expense)} ₫`}
               valueStyle={{ color: '#F04438' }}
+              prefix={iconBadge('rgba(240,68,56,0.12)', '#F04438', <ArrowDownOutlined />)}
             />
           </Card>
         </Col>
@@ -106,6 +133,7 @@ export function FinancePage() {
             <Statistic
               title="Số dư các ví"
               value={`${new Intl.NumberFormat('vi-VN').format(balance)} ₫`}
+              prefix={iconBadge('rgba(11,165,236,0.12)', '#0BA5EC', <WalletOutlined />)}
             />
           </Card>
         </Col>
@@ -131,6 +159,7 @@ export function FinancePage() {
                     />
                   </Col>
                 </Row>
+                <QuickEntryRow wallets={wallets} categories={categories} onRefresh={refresh} />
                 <TransactionsTab
                   wallets={wallets}
                   categories={categories}
@@ -150,7 +179,14 @@ export function FinancePage() {
           {
             key: 'reports',
             label: 'Báo cáo',
-            children: <ReportsTab transactions={transactions} month={month} onRefresh={refresh} />,
+            children: (
+              <ReportsTab
+                transactions={transactions}
+                categories={categories}
+                month={month}
+                onRefresh={refresh}
+              />
+            ),
           },
         ]}
       />

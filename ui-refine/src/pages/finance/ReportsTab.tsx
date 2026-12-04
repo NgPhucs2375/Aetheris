@@ -13,8 +13,15 @@ import {
   Upload,
 } from 'antd'
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons'
-import dayjs, { type Dayjs } from 'dayjs'
-import { api, formatMoney, TransactionType, type TransactionDto } from '../../api'
+import type { Dayjs } from 'dayjs'
+import {
+  api,
+  formatMoney,
+  TransactionType,
+  type CategoryDto,
+  type TransactionDto,
+} from '../../api'
+import { CashFlowChart } from './CashFlowChart'
 import { exportTransactionsCsv, importTransactionsCsv } from './CsvImportExport'
 
 const DONUT_SIZE = 170
@@ -24,11 +31,13 @@ const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS
 
 interface ReportsTabProps {
   transactions: TransactionDto[]
+  categories: CategoryDto[]
   month: Dayjs
   onRefresh: () => Promise<void>
 }
 
 interface CategorySpend {
+  id: string
   name: string
   color: string
   total: number
@@ -40,7 +49,7 @@ interface MonthBucket {
   expense: number
 }
 
-export function ReportsTab({ transactions, month, onRefresh }: ReportsTabProps) {
+export function ReportsTab({ transactions, categories, month, onRefresh }: ReportsTabProps) {
   const { message } = AntApp.useApp()
   const [history, setHistory] = useState<MonthBucket[]>([])
   const [importing, setImporting] = useState(false)
@@ -86,6 +95,7 @@ export function ReportsTab({ transactions, month, onRefresh }: ReportsTabProps) 
       .filter((transaction) => transaction.type === TransactionType.Expense)
       .forEach((transaction) => {
         const entry = map.get(transaction.categoryId) ?? {
+          id: transaction.categoryId,
           name: transaction.categoryName,
           color: transaction.categoryColorHex ?? '#8C8C8C',
           total: 0,
@@ -96,14 +106,12 @@ export function ReportsTab({ transactions, month, onRefresh }: ReportsTabProps) 
     return [...map.values()].sort((left, right) => right.total - left.total)
   }, [transactions])
 
-  const topExpenses = useMemo(
-    () =>
-      transactions
-        .filter((transaction) => transaction.type === TransactionType.Expense)
-        .sort((left, right) => right.amount - left.amount)
-        .slice(0, 5),
-    [transactions],
+  const limitMap = useMemo(
+    () => new Map(categories.map((category) => [category.id, category.monthlyLimit])),
+    [categories],
   )
+
+  const maxTop = Math.max(1, ...byCategory.map((category) => category.total))
 
   const historyMax = Math.max(
     1,
@@ -173,6 +181,8 @@ export function ReportsTab({ transactions, month, onRefresh }: ReportsTabProps) 
           </Card>
         </Col>
       </Row>
+
+      <CashFlowChart month={month} />
 
       <Row gutter={16}>
         <Col span={14}>
@@ -269,31 +279,69 @@ export function ReportsTab({ transactions, month, onRefresh }: ReportsTabProps) 
           </Card>
         </Col>
         <Col span={10}>
-          <Card title="Top chi tiêu">
-            {topExpenses.length === 0 ? (
+          <Card title="Top danh mục chi">
+            {byCategory.length === 0 ? (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description="Chưa có chi tiêu trong tháng."
               />
             ) : (
-              <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                {topExpenses.map((transaction) => (
-                  <Space
-                    key={transaction.id}
-                    style={{ width: '100%', justifyContent: 'space-between' }}
-                  >
-                    <Space direction="vertical" size={0}>
-                      <Typography.Text>{transaction.categoryName}</Typography.Text>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {dayjs(transaction.transactionDate).format('DD/MM HH:mm')} ·{' '}
-                        {transaction.walletName}
-                      </Typography.Text>
-                    </Space>
-                    <Typography.Text strong style={{ color: '#F04438' }}>
-                      {formatMoney(transaction.amount)}
-                    </Typography.Text>
-                  </Space>
-                ))}
+              <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                {byCategory.slice(0, 6).map((category) => {
+                  const percent = Math.round((category.total / expense) * 100)
+                  const limit = limitMap.get(category.id)
+                  const exceeded = limit != null && category.total >= limit
+                  const nearLimit =
+                    limit != null && !exceeded && category.total >= limit * 0.75
+                  return (
+                    <div key={category.id}>
+                      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                        <Space size={8}>
+                          <span
+                            style={{
+                              width: 10,
+                              height: 10,
+                              borderRadius: '50%',
+                              background: category.color,
+                              display: 'inline-block',
+                            }}
+                          />
+                          <Typography.Text>{category.name}</Typography.Text>
+                          <Tag>{percent}%</Tag>
+                        </Space>
+                        <Typography.Text strong>{formatMoney(category.total)}</Typography.Text>
+                      </Space>
+                      <div
+                        style={{
+                          height: 8,
+                          background: '#F0F0F5',
+                          borderRadius: 4,
+                          marginTop: 6,
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${Math.max(4, (category.total / maxTop) * 100)}%`,
+                            height: '100%',
+                            background: category.color,
+                            borderRadius: 4,
+                          }}
+                        />
+                      </div>
+                      {limit != null && (
+                        <Typography.Text
+                          style={{
+                            fontSize: 12,
+                            color: exceeded ? '#F04438' : nearLimit ? '#F79009' : undefined,
+                          }}
+                        >
+                          Hạn mức tháng: {formatMoney(limit)}
+                        </Typography.Text>
+                      )}
+                    </div>
+                  )
+                })}
               </Space>
             )}
           </Card>
