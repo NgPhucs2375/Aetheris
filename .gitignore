@@ -33,3 +33,6 @@ spec.md
 qa-shots/
 .chrome-profile/
 *.zip
+
+# Bản đóng gói
+release/

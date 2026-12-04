@@ -9,6 +9,24 @@ Local-first Windows desktop app hợp nhất quản lý tài chính, kho tài li
 
 Native core: Rust (zstd + AES-256-GCM + Argon2id, scheduler greedy + backtracking). Đặc tả và kịch bản demo bảo vệ là tài liệu nội bộ — không kèm trong repo.
 
+## Dành cho người dùng cuối (không cần .NET/Rust/Node)
+
+1. Tải và giải nén `Aetheris-<version>-win-x64.zip` (bản portable **tự chứa .NET runtime, UI và Rust core** — máy sạch chạy được ngay).
+2. Mở thư mục vừa giải nén, chạy `PersonalWorkspace.Desktop.exe`.
+3. Dữ liệu: `workspace.db` được tạo cạnh file exe; tài liệu mã hóa mặc định ở `%USERPROFILE%\PersonalVault` (đổi trong Cài đặt → Kho tài liệu nếu máy nhiều ổ). Sao lưu: Cài đặt → Sao lưu toàn bộ.
+
+**Yêu cầu:** Windows 10/11 64-bit. WebView2 runtime — Windows 11 có sẵn, Windows 10 thường có theo Edge; nếu cửa sổ trắng, cài *Microsoft Edge WebView2 Runtime* (miễn phí) rồi mở lại.
+
+**Lưu ý SmartScreen:** exe chưa ký số, Windows có thể hiện "Windows protected your PC" → *More info* → *Run anyway* (muốn hết cảnh báo phải mua chứng chỉ code-signing).
+
+### Tạo bản đóng gói (dành cho người phát triển)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -Version 1.0.0
+```
+
+Kết quả: `release/Aetheris-1.0.0-win-x64.zip` (~40 MB). Muốn bộ cài có shortcut + uninstall: cài Inno Setup (`winget install JRSoftware.InnoSetup`), chạy package.ps1 trước rồi `ISCC.exe installer\aetheris.iss`.
+
 ## Kiến trúc
 
 ```mermaid

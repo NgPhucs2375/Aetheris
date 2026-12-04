@@ -21,11 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\ui-refine\dist\**\*" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\ui-refine\dist')" />
+    <None Include="..\..\ui-refine\dist\**\*" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\..\ui-refine\dist')" />
   </ItemGroup>
 
-  <Target Name="CopyNativeCore" AfterTargets="Build" Condition="Exists('..\..\core-rust\target\release\personal_core.dll')">
-    <Copy SourceFiles="..\..\core-rust\target\release\personal_core.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
-  </Target>
+  <ItemGroup Condition="Exists('..\..\core-rust\target\release\personal_core.dll')">
+    <None Include="..\..\core-rust\target\release\personal_core.dll" Link="personal_core.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>

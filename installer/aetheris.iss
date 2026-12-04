@@ -1,0 +1,42 @@
+; Inno Setup script cho Aetheris — tạo Setup.exe có shortcut + uninstall.
+; Chạy: winget install JRSoftware.InnoSetup (1 lần), sau đó:
+;   powershell -ExecutionPolicy Bypass -File scripts/package.ps1
+;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\aetheris.iss
+#define MyAppName "Aetheris"
+#define MyAppVersion "1.0.0"
+#define MyAppPublisher "Aetheris"
+#define MyAppExeName "PersonalWorkspace.Desktop.exe"
+
+[Setup]
+AppId={{D3A7C1E4-5B2F-4E8A-9C1D-77F2B4A0E901}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={autopf}\Aetheris
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+OutputDir=..\release
+OutputBaseFilename=Aetheris-Setup-{#MyAppVersion}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+UninstallDisplayIcon={app}\{#MyAppExeName}
+
+[Languages]
+Name: "vietnamese"; MessagesFile: "compiler:Languages\Vietnamese.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Tạo biểu tượng ngoài Desktop"; GroupDescription: "Tùy chọn:"
+
+[Files]
+; Yêu cầu đã chạy scripts/package.ps1 trước để có thư mục này
+Source: "..\release\Aetheris-win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "Chạy {#MyAppName}"; Flags: nowait postinstall skipifsilent
