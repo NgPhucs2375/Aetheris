@@ -1,0 +1,26 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# Node
+node_modules/
+dist/
+*.local
+
+# Rust
+core-rust/target/
+
+# Local data / secrets
+*.db
+*.db-wal
+*.db-shm
+*.vault
+PersonalVault/
+.env
+
+# OS
+Thumbs.db
+.DS_Store
