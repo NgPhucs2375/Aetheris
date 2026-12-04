@@ -1,0 +1,19 @@
+using PersonalWorkspace.Domain.Common;
+using PersonalWorkspace.Domain.Enums;
+
+namespace PersonalWorkspace.Domain.Entities;
+
+public class Transaction : BaseEntity
+{
+    public Guid WalletId { get; set; }
+    public Guid CategoryId { get; set; }
+    public decimal Amount { get; set; }
+    public TransactionType Type { get; set; }
+    public DateTime TransactionDate { get; set; }
+    public string? Note { get; set; }
+    public Guid? AttachmentDocId { get; set; }
+
+    public Wallet? Wallet { get; set; }
+    public Category? Category { get; set; }
+    public VaultDocument? AttachmentDoc { get; set; }
+}

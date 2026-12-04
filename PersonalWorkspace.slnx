@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PersonalWorkspace.Application/PersonalWorkspace.Application.csproj" />
+    <Project Path="src/PersonalWorkspace.Domain/PersonalWorkspace.Domain.csproj" />
+    <Project Path="src/PersonalWorkspace.Infrastructure/PersonalWorkspace.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PersonalWorkspace.Domain.Tests/PersonalWorkspace.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
