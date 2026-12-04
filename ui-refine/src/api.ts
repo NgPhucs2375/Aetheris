@@ -36,10 +36,10 @@ export const TaskStatusColor: Record<number, string> = {
 }
 
 export const DocumentStatusLabel: Record<number, string> = {
-  1: 'Draft',
-  2: 'Secured',
-  3: 'Archived',
-  4: 'Purged',
+  1: 'Nháp',
+  2: 'Đã mã hóa',
+  3: 'Lưu trữ',
+  4: 'Đã xóa',
 }
 
 export const DocumentStatusColor: Record<number, string> = {
@@ -67,6 +67,7 @@ export interface CategoryDto {
 
 export interface TransactionDto {
   id: string
+  walletId: string
   categoryId: string
   amount: number
   type: TransactionTypeValue
@@ -140,6 +141,16 @@ export interface SchedulePreviewDto {
   unassigned: string[]
 }
 
+export interface WorkPeriod {
+  start: string
+  end: string
+}
+
+export interface SettingsDto {
+  workHours: WorkPeriod[]
+  vaultRootPath: string
+}
+
 export interface CreateTransactionPayload {
   walletId: string
   categoryId: string
@@ -147,6 +158,10 @@ export interface CreateTransactionPayload {
   type: TransactionTypeValue
   transactionDate: string
   note?: string
+}
+
+export interface UpdateTransactionPayload extends CreateTransactionPayload {
+  id: string
 }
 
 export interface CreateTaskPayload {
@@ -157,9 +172,20 @@ export interface CreateTaskPayload {
   dueDate?: string
 }
 
+export interface UpdateTaskPayload extends CreateTaskPayload {
+  id: string
+}
+
 export interface CreateCategoryPayload {
   name: string
   type: TransactionTypeValue
+  monthlyLimit?: number
+  colorHex?: string
+}
+
+export interface UpdateCategoryPayload {
+  id: string
+  name: string
   monthlyLimit?: number
   colorHex?: string
 }
@@ -172,35 +198,60 @@ export interface ImportVaultPayload {
   tags?: string
 }
 
+export interface PingResult {
+  pong: boolean
+  version: string
+}
+
 export const api = {
+  ping: () => invoke<PingResult>('system.ping'),
   dashboard: () => invoke<DashboardSummaryDto>('dashboard.summary'),
 
   wallets: () => invoke<WalletDto[]>('wallets.list'),
   createWallet: (name: string, balance: number, currency = 'VND') =>
     invoke<string>('wallets.create', { name, balance, currency }),
+  updateWallet: (id: string, name: string, currency: string) =>
+    invoke<null>('wallets.update', { id, name, currency }),
+  archiveWallet: (id: string, archived: boolean) =>
+    invoke<null>('wallets.archive', { id, archived }),
 
   categories: () => invoke<CategoryDto[]>('categories.list'),
   createCategory: (payload: CreateCategoryPayload) =>
     invoke<string>('categories.create', payload),
+  updateCategory: (payload: UpdateCategoryPayload) => invoke<null>('categories.update', payload),
 
   transactions: (year: number, month: number) =>
     invoke<TransactionDto[]>('transactions.list', { year, month }),
   createTransaction: (payload: CreateTransactionPayload) =>
     invoke<CreateTransactionResult>('transactions.create', payload),
+  updateTransaction: (payload: UpdateTransactionPayload) =>
+    invoke<null>('transactions.update', payload),
+  deleteTransaction: (id: string) => invoke<null>('transactions.delete', { id }),
 
   vault: () => invoke<VaultDocumentDto[]>('vault.list'),
   importVault: (payload: ImportVaultPayload) => invoke<string>('vault.import', payload),
   exportVault: (id: string, password: string) =>
     invoke<ExportedDocumentDto>('vault.export', { id, password }),
+  updateVault: (id: string, title: string, tags?: string) =>
+    invoke<null>('vault.update', { id, title, tags }),
+  archiveVault: (id: string) => invoke<null>('vault.archive', { id }),
+  purgeVault: (id: string) => invoke<null>('vault.purge', { id }),
 
   tasks: () => invoke<TaskDto[]>('tasks.list'),
   createTask: (payload: CreateTaskPayload) => invoke<string>('tasks.create', payload),
+  updateTask: (payload: UpdateTaskPayload) => invoke<null>('tasks.update', payload),
+  deleteTask: (id: string) => invoke<null>('tasks.delete', { id }),
   transitionTask: (id: string, action: string) =>
     invoke<number>('tasks.transition', { id, action }),
 
   previewSchedule: () => invoke<SchedulePreviewDto>('schedule.preview'),
   applySchedule: (assignments: ScheduleAssignmentDto[]) =>
     invoke<number>('schedule.apply', { assignments }),
+
+  getSettings: () => invoke<SettingsDto>('settings.get'),
+  updateWorkHours: (periods: WorkPeriod[]) =>
+    invoke<null>('settings.workhours.update', { periods }),
+  createBackup: () => invoke<string>('backup.create'),
 }
 
 export function formatMoney(value: number): string {

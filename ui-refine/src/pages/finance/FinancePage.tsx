@@ -1,0 +1,156 @@
+import { useEffect, useMemo, useState } from 'react'
+import { App as AntApp, Card, Col, DatePicker, Row, Space, Statistic, Tabs, Typography } from 'antd'
+import type { Dayjs } from 'dayjs'
+import dayjs from 'dayjs'
+import { api, TransactionType, type CategoryDto, type TransactionDto, type WalletDto } from '../../api'
+import { PageHeader } from '../../components/PageHeader'
+import { WalletsCard } from './WalletsCard'
+import { CategoriesCard } from './CategoriesCard'
+import { TransactionsTab } from './TransactionsTab'
+import { ReportsTab } from './ReportsTab'
+
+export function FinancePage() {
+  const { message } = AntApp.useApp()
+  const [wallets, setWallets] = useState<WalletDto[]>([])
+  const [categories, setCategories] = useState<CategoryDto[]>([])
+  const [transactions, setTransactions] = useState<TransactionDto[]>([])
+  const [month, setMonth] = useState<Dayjs>(() => dayjs())
+  const [loading, setLoading] = useState(true)
+
+  const fail = (reason: unknown) =>
+    message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+
+  const loadAll = async (selectedMonth: Dayjs) => {
+    const [walletList, categoryList, transactionList] = await Promise.all([
+      api.wallets(),
+      api.categories(),
+      api.transactions(selectedMonth.year(), selectedMonth.month() + 1),
+    ])
+    setWallets(walletList)
+    setCategories(categoryList)
+    setTransactions(transactionList)
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    setLoading(true)
+    loadAll(month).catch(fail)
+  }, [month])
+
+  const refresh = async () => {
+    await loadAll(month)
+  }
+
+  const income = useMemo(
+    () =>
+      transactions
+        .filter((transaction) => transaction.type === TransactionType.Income)
+        .reduce((total, transaction) => total + transaction.amount, 0),
+    [transactions],
+  )
+
+  const expense = useMemo(
+    () =>
+      transactions
+        .filter((transaction) => transaction.type === TransactionType.Expense)
+        .reduce((total, transaction) => total + transaction.amount, 0),
+    [transactions],
+  )
+
+  const balance = useMemo(
+    () =>
+      wallets
+        .filter((wallet) => !wallet.isArchived)
+        .reduce((total, wallet) => total + wallet.balance, 0),
+    [wallets],
+  )
+
+  return (
+    <Space direction="vertical" size={20} style={{ width: '100%' }}>
+      <PageHeader
+        title="Tài chính"
+        subtitle="Quản lý ví, danh mục, giao dịch và báo cáo dòng tiền"
+        extra={
+          <DatePicker
+            picker="month"
+            allowClear={false}
+            value={month}
+            onChange={(value) => value && setMonth(value)}
+          />
+        }
+      />
+
+      <Row gutter={16}>
+        <Col span={8}>
+          <Card>
+            <Statistic
+              title="Tổng thu (tháng)"
+              value={`${new Intl.NumberFormat('vi-VN').format(income)} ₫`}
+              valueStyle={{ color: '#12B76A' }}
+            />
+          </Card>
+        </Col>
+        <Col span={8}>
+          <Card>
+            <Statistic
+              title="Tổng chi (tháng)"
+              value={`${new Intl.NumberFormat('vi-VN').format(expense)} ₫`}
+              valueStyle={{ color: '#F04438' }}
+            />
+          </Card>
+        </Col>
+        <Col span={8}>
+          <Card>
+            <Statistic
+              title="Số dư các ví"
+              value={`${new Intl.NumberFormat('vi-VN').format(balance)} ₫`}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Tabs
+        defaultActiveKey="ledger"
+        items={[
+          {
+            key: 'ledger',
+            label: 'Sổ giao dịch',
+            children: (
+              <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                <Row gutter={16}>
+                  <Col span={12}>
+                    <WalletsCard wallets={wallets} onRefresh={refresh} />
+                  </Col>
+                  <Col span={12}>
+                    <CategoriesCard
+                      categories={categories}
+                      transactions={transactions}
+                      onRefresh={refresh}
+                    />
+                  </Col>
+                </Row>
+                <TransactionsTab
+                  wallets={wallets}
+                  categories={categories}
+                  transactions={transactions}
+                  loading={loading}
+                  onRefresh={refresh}
+                />
+              </Space>
+            ),
+          },
+          {
+            key: 'reports',
+            label: 'Báo cáo',
+            children: <ReportsTab transactions={transactions} />,
+          },
+        ]}
+      />
+
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        Mọi giao dịch cập nhật số dư ví trong cùng một transaction SQLite; trạng thái ngân sách
+        được tính lại sau mỗi lần ghi.
+      </Typography.Text>
+    </Space>
+  )
+}

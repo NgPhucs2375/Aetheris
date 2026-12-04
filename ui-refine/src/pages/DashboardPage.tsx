@@ -1,97 +1,315 @@
-import { useEffect, useState } from 'react'
-import { Alert, Card, Col, Progress, Row, Space, Statistic, Tag, Typography } from 'antd'
-import { api, formatMoney, type DashboardSummaryDto } from '../api'
+import { useEffect, useMemo, useState } from 'react'
+import { Alert, Button, Card, Col, Empty, Progress, Row, Space, Statistic, Tag, Typography } from 'antd'
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  CalendarOutlined,
+  FileProtectOutlined,
+  WalletOutlined,
+} from '@ant-design/icons'
+import dayjs from 'dayjs'
+import { api, formatMoney, type DashboardSummaryDto, type TaskDto, type TransactionDto, TransactionType, TaskStatusColor, TaskStatusLabel } from '../api'
+import { PageHeader } from '../components/PageHeader'
+import type { PageKey } from '../App'
 
-export function DashboardPage() {
+interface DashboardPageProps {
+  onNavigate: (page: PageKey) => void
+}
+
+export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [summary, setSummary] = useState<DashboardSummaryDto | null>(null)
+  const [tasks, setTasks] = useState<TaskDto[]>([])
+  const [transactions, setTransactions] = useState<TransactionDto[]>([])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    api
-      .dashboard()
-      .then(setSummary)
+    const now = dayjs()
+    Promise.all([
+      api.dashboard(),
+      api.tasks(),
+      api.transactions(now.year(), now.month() + 1),
+    ])
+      .then(([summaryData, taskData, transactionData]) => {
+        setSummary(summaryData)
+        setTasks(taskData)
+        setTransactions(transactionData)
+      })
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : 'Không tải được tổng quan.'),
       )
   }, [])
 
   const alerts = (summary?.budgetAlerts ?? []).filter((alert) => alert.status >= 2)
+  const upcoming = useMemo(
+    () =>
+      tasks
+        .filter((task) => task.scheduledStart && (task.status === 2 || task.status === 3))
+        .sort((left, right) => dayjs(left.scheduledStart!).valueOf() - dayjs(right.scheduledStart!).valueOf())
+        .slice(0, 4),
+    [tasks],
+  )
+  const attention = useMemo(
+    () => tasks.filter((task) => task.status === 5 || task.status === 1).slice(0, 4),
+    [tasks],
+  )
 
   return (
-    <Space direction="vertical" size={24} style={{ width: '100%' }}>
-      <Typography.Title level={3} style={{ margin: 0 }}>
-        Tổng quan
-      </Typography.Title>
+    <Space direction="vertical" size={20} style={{ width: '100%' }}>
+      <PageHeader
+        title="Tổng quan"
+        subtitle="Toàn cảnh tài chính, kho tài liệu và lịch làm việc của bạn"
+      />
 
       {error && <Alert type="error" showIcon message={error} />}
 
       <Row gutter={16}>
         <Col span={6}>
           <Card>
-            <Statistic
-              title="Thu nhập tháng này"
-              value={formatMoney(summary?.monthIncome ?? 0)}
-              valueStyle={{ color: '#1F9D55' }}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Statistic
-              title="Chi tiêu tháng này"
-              value={formatMoney(summary?.monthExpense ?? 0)}
-              valueStyle={{ color: '#D64545' }}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Statistic title="Tổng số dư ví" value={formatMoney(summary?.walletTotal ?? 0)} />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Space size={32}>
-              <Statistic title="Tài liệu" value={summary?.vaultCount ?? 0} />
-              <Statistic title="Việc đã xếp" value={summary?.activeTaskCount ?? 0} />
+            <Space align="center" size={14}>
+              <div style={iconBox('#E9F9F1', '#12B76A')}>
+                <ArrowUpOutlined />
+              </div>
+              <Statistic
+                title="Thu nhập tháng"
+                value={formatMoney(summary?.monthIncome ?? 0)}
+                valueStyle={{ color: '#12B76A', fontSize: 20 }}
+              />
             </Space>
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Space align="center" size={14}>
+              <div style={iconBox('#FEECEB', '#F04438')}>
+                <ArrowDownOutlined />
+              </div>
+              <Statistic
+                title="Chi tiêu tháng"
+                value={formatMoney(summary?.monthExpense ?? 0)}
+                valueStyle={{ color: '#F04438', fontSize: 20 }}
+              />
+            </Space>
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Space align="center" size={14}>
+              <div style={iconBox('#EFEBFF', '#6C5CE7')}>
+                <WalletOutlined />
+              </div>
+              <Statistic
+                title="Tổng số dư ví"
+                value={formatMoney(summary?.walletTotal ?? 0)}
+                valueStyle={{ fontSize: 20 }}
+              />
+            </Space>
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Row gutter={12} wrap={false}>
+              <Col flex="auto">
+                <Space size={8} align="center">
+                  <div style={smallIconBox('#EFEBFF', '#6C5CE7')}>
+                    <FileProtectOutlined />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)', whiteSpace: 'nowrap' }}>Tài liệu</div>
+                    <div style={{ fontSize: 18, fontWeight: 600, lineHeight: '26px' }}>
+                      {summary?.vaultCount ?? 0}
+                    </div>
+                  </div>
+                </Space>
+              </Col>
+              <Col flex="auto">
+                <Space size={8} align="center">
+                  <div style={smallIconBox('#FFF4E5', '#F79009')}>
+                    <CalendarOutlined />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)', whiteSpace: 'nowrap' }}>Việc đã xếp</div>
+                    <div style={{ fontSize: 18, fontWeight: 600, lineHeight: '26px' }}>
+                      {summary?.activeTaskCount ?? 0}
+                    </div>
+                  </div>
+                </Space>
+              </Col>
+            </Row>
           </Card>
         </Col>
       </Row>
 
-      <Card title="Cảnh báo ngân sách tháng này">
-        {alerts.length === 0 ? (
-          <Typography.Text type="secondary">
-            Tất cả danh mục đang trong ngưỡng an toàn (&lt; 75% hạn mức).
-          </Typography.Text>
-        ) : (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            {alerts.map((alert) => {
-              const percent = alert.limit > 0 ? Math.round((alert.spent / alert.limit) * 100) : 0
-              return (
-                <div key={alert.categoryId}>
-                  <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                    <Typography.Text strong>{alert.name}</Typography.Text>
+      <Row gutter={16}>
+        <Col span={14}>
+          <Card
+            title="Cảnh báo ngân sách tháng này"
+            extra={
+              <Button type="link" size="small" onClick={() => onNavigate('finance')}>
+                Xem tài chính
+              </Button>
+            }
+            styles={{ body: { minHeight: 180 } }}
+          >
+            {alerts.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Tất cả danh mục đang trong ngưỡng an toàn (< 75% hạn mức)."
+              />
+            ) : (
+              <Space direction="vertical" size={14} style={{ width: '100%' }}>
+                {alerts.map((alert) => {
+                  const percent = alert.limit > 0 ? Math.round((alert.spent / alert.limit) * 100) : 0
+                  return (
+                    <div key={alert.categoryId}>
+                      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                        <Space>
+                          <Typography.Text strong>{alert.name}</Typography.Text>
+                          <Tag color={alert.status === 3 ? 'error' : 'warning'}>
+                            {alert.status === 3 ? 'Vượt hạn mức' : 'Cảnh báo 75%'}
+                          </Tag>
+                        </Space>
+                        <Typography.Text type="secondary">
+                          {formatMoney(alert.spent)} / {formatMoney(alert.limit)}
+                        </Typography.Text>
+                      </Space>
+                      <Progress
+                        percent={Math.min(percent, 100)}
+                        status={alert.status === 3 ? 'exception' : 'active'}
+                        strokeColor={alert.status === 3 ? '#F04438' : '#F79009'}
+                        size="small"
+                      />
+                    </div>
+                  )
+                })}
+              </Space>
+            )}
+          </Card>
+        </Col>
+        <Col span={10}>
+          <Card
+            title="Tuần này"
+            extra={
+              <Button type="link" size="small" onClick={() => onNavigate('schedule')}>
+                Xem lịch
+              </Button>
+            }
+            styles={{ body: { minHeight: 180 } }}
+          >
+            {upcoming.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có việc nào được xếp lịch." />
+            ) : (
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                {upcoming.map((task) => (
+                  <Space key={task.id} style={{ width: '100%', justifyContent: 'space-between' }}>
                     <Space>
-                      <Typography.Text type="secondary">
-                        {formatMoney(alert.spent)} / {formatMoney(alert.limit)}
-                      </Typography.Text>
-                      <Tag color={alert.status === 3 ? 'error' : 'warning'}>
-                        {alert.status === 3 ? 'Vượt hạn mức' : 'Cảnh báo 75%'}
-                      </Tag>
+                      <span style={{ color: '#6C5CE7', fontWeight: 600 }}>
+                        {dayjs(task.scheduledStart).format('HH:mm')}
+                      </span>
+                      <Typography.Text>{task.title}</Typography.Text>
                     </Space>
+                    <Tag color={TaskStatusColor[task.status]}>{TaskStatusLabel[task.status]}</Tag>
                   </Space>
-                  <Progress
-                    percent={Math.min(percent, 100)}
-                    status={alert.status === 3 ? 'exception' : 'active'}
-                    strokeColor={alert.status === 3 ? '#D64545' : '#E39A2C'}
-                  />
-                </div>
-              )
-            })}
-          </Space>
-        )}
-      </Card>
+                ))}
+              </Space>
+            )}
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={16}>
+        <Col span={14}>
+          <Card
+            title="Giao dịch gần đây"
+            extra={
+              <Button type="link" size="small" onClick={() => onNavigate('finance')}>
+                Xem sổ giao dịch
+              </Button>
+            }
+          >
+            {transactions.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có giao dịch trong tháng." />
+            ) : (
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                {transactions.slice(0, 5).map((transaction) => (
+                  <Space key={transaction.id} style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <Space>
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: transaction.categoryColorHex ?? '#8C8C8C',
+                        }}
+                      />
+                      <Typography.Text>{transaction.categoryName}</Typography.Text>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {transaction.walletName} · {dayjs(transaction.transactionDate).format('DD/MM HH:mm')}
+                      </Typography.Text>
+                    </Space>
+                    <Typography.Text
+                      strong
+                      style={{
+                        color:
+                          transaction.type === TransactionType.Income ? '#12B76A' : '#F04438',
+                      }}
+                    >
+                      {transaction.type === TransactionType.Income ? '+' : '-'}
+                      {formatMoney(transaction.amount)}
+                    </Typography.Text>
+                  </Space>
+                ))}
+              </Space>
+            )}
+          </Card>
+        </Col>
+        <Col span={10}>
+          <Card
+            title="Việc cần chú ý"
+            extra={
+              <Button type="link" size="small" onClick={() => onNavigate('schedule')}>
+                Xem công việc
+              </Button>
+            }
+          >
+            {attention.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có việc tồn đọng." />
+            ) : (
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                {attention.map((task) => (
+                  <Space key={task.id} style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <Space>
+                      <Typography.Text>{task.title}</Typography.Text>
+                      <Tag color={TaskStatusColor[task.status]}>{TaskStatusLabel[task.status]}</Tag>
+                    </Space>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {task.dueDate ? `Hạn ${dayjs(task.dueDate).format('DD/MM')}` : '—'}
+                    </Typography.Text>
+                  </Space>
+                ))}
+              </Space>
+            )}
+          </Card>
+        </Col>
+      </Row>
     </Space>
   )
+}
+
+function smallIconBox(background: string, color: string) {
+  return { ...iconBox(background, color), width: 32, height: 32, borderRadius: 10, fontSize: 15 }
+}
+
+function iconBox(background: string, color: string) {
+  return {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    background,
+    color,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: 18,
+    flexShrink: 0,
+  } as const
 }

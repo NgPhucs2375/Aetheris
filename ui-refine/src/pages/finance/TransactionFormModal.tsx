@@ -1,0 +1,244 @@
+import { useEffect } from 'react'
+import {
+  Alert,
+  App as AntApp,
+  Col,
+  DatePicker,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Radio,
+  Row,
+  Select,
+} from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
+import {
+  api,
+  formatMoney,
+  TransactionType,
+  type CategoryDto,
+  type CreateTransactionPayload,
+  type TransactionDto,
+  type TransactionTypeValue,
+  type WalletDto,
+} from '../../api'
+
+interface TransactionFormModalProps {
+  open: boolean
+  editing: TransactionDto | null
+  wallets: WalletDto[]
+  categories: CategoryDto[]
+  transactions: TransactionDto[]
+  onCancel: () => void
+  onSubmitted: () => Promise<void>
+}
+
+interface TransactionFormValues {
+  type: TransactionTypeValue
+  walletId: string
+  categoryId: string
+  amount: number
+  date: Dayjs
+  note?: string
+  overrideReason?: string
+}
+
+export function TransactionFormModal({
+  open,
+  editing,
+  wallets,
+  categories,
+  transactions,
+  onCancel,
+  onSubmitted,
+}: TransactionFormModalProps) {
+  const { message } = AntApp.useApp()
+  const [form] = Form.useForm<TransactionFormValues>()
+
+  useEffect(() => {
+    if (!open) return
+    form.resetFields()
+    if (editing) {
+      form.setFieldsValue({
+        type: editing.type,
+        walletId: editing.walletId,
+        categoryId: editing.categoryId,
+        amount: editing.amount,
+        date: dayjs(editing.transactionDate),
+        note: editing.note ?? undefined,
+      })
+    } else {
+      form.setFieldsValue({
+        type: TransactionType.Expense,
+        date: dayjs(),
+      } as Partial<TransactionFormValues>)
+    }
+  }, [open, editing, form])
+
+  const watched = Form.useWatch([], form) as TransactionFormValues | undefined
+  const selectedCategory = categories.find((category) => category.id === watched?.categoryId)
+
+  let projection: { spent: number; projected: number; limit: number; exceeded: boolean } | null = null
+  if (selectedCategory?.monthlyLimit && selectedCategory.monthlyLimit > 0) {
+    const spent = transactions
+      .filter(
+        (transaction) =>
+          transaction.type === TransactionType.Expense &&
+          transaction.categoryId === selectedCategory.id &&
+          transaction.id !== editing?.id,
+      )
+      .reduce((total, transaction) => total + transaction.amount, 0)
+    const projected = spent + Number(watched?.amount ?? 0)
+    if (projected >= selectedCategory.monthlyLimit * 0.75) {
+      projection = {
+        spent,
+        projected,
+        limit: selectedCategory.monthlyLimit,
+        exceeded: projected >= selectedCategory.monthlyLimit,
+      }
+    }
+  }
+
+  const submit = async () => {
+    const values = await form.validateFields()
+    const noteParts = [
+      values.note?.trim(),
+      values.overrideReason?.trim()
+        ? `Lý do vượt hạn mức: ${values.overrideReason.trim()}`
+        : undefined,
+    ].filter(Boolean)
+
+    const payload: CreateTransactionPayload = {
+      walletId: values.walletId,
+      categoryId: values.categoryId,
+      amount: values.amount,
+      type: values.type,
+      transactionDate: values.date.toISOString(),
+      note: noteParts.length > 0 ? noteParts.join(' | ') : undefined,
+    }
+
+    try {
+      if (editing) {
+        await api.updateTransaction({ ...payload, id: editing.id })
+        message.success('Đã cập nhật giao dịch và số dư ví.')
+      } else {
+        const result = await api.createTransaction(payload)
+        if (result.budgetStatus === 3) {
+          message.error('Đã ghi giao dịch. Danh mục đã vượt 100% hạn mức tháng!')
+        } else if (result.budgetStatus === 2) {
+          message.warning('Đã ghi giao dịch. Danh mục đã vượt ngưỡng cảnh báo 75%.')
+        } else {
+          message.success('Đã ghi giao dịch.')
+        }
+      }
+      onCancel()
+      await onSubmitted()
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+    }
+  }
+
+  const categoryOptions = (type: TransactionTypeValue) =>
+    categories
+      .filter((category) => category.type === type)
+      .map((category) => ({ value: category.id, label: category.name }))
+
+  return (
+    <Modal
+      title={editing ? 'Sửa giao dịch' : 'Thêm giao dịch'}
+      open={open}
+      onCancel={onCancel}
+      onOk={() => submit()}
+      okText={editing ? 'Cập nhật' : 'Ghi nhận'}
+      cancelText="Hủy"
+      width={540}
+      forceRender
+    >
+      <Form form={form} layout="vertical">
+        <Form.Item name="type" label="Loại giao dịch">
+          <Radio.Group>
+            <Radio.Button value={TransactionType.Expense}>Chi tiêu</Radio.Button>
+            <Radio.Button value={TransactionType.Income}>Thu nhập</Radio.Button>
+          </Radio.Group>
+        </Form.Item>
+        <Form.Item noStyle shouldUpdate>
+          {({ getFieldValue }) => {
+            const type = (getFieldValue('type') ?? TransactionType.Expense) as TransactionTypeValue
+            return (
+              <Row gutter={12}>
+                <Col span={12}>
+                  <Form.Item name="walletId" label="Ví" rules={[{ required: true, message: 'Chọn ví.' }]}>
+                    <Select
+                      placeholder="Chọn ví"
+                      options={wallets
+                        .filter((wallet) => !wallet.isArchived)
+                        .map((wallet) => ({ value: wallet.id, label: wallet.name }))}
+                    />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="categoryId"
+                    label="Danh mục"
+                    rules={[{ required: true, message: 'Chọn danh mục.' }]}
+                  >
+                    <Select placeholder="Chọn danh mục" options={categoryOptions(type)} />
+                  </Form.Item>
+                </Col>
+              </Row>
+            )
+          }}
+        </Form.Item>
+        <Row gutter={12}>
+          <Col span={12}>
+            <Form.Item
+              name="amount"
+              label="Số tiền"
+              rules={[{ required: true, message: 'Nhập số tiền.' }]}
+            >
+              <InputNumber<number>
+                style={{ width: '100%' }}
+                min={1}
+                step={10000}
+                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                parser={(value) => Number(value?.replace(/\./g, '') ?? 0)}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item name="date" label="Thời điểm" rules={[{ required: true }]}>
+              <DatePicker showTime style={{ width: '100%' }} format="DD/MM/YYYY HH:mm" />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Form.Item name="note" label="Ghi chú">
+          <Input.TextArea rows={2} maxLength={1000} placeholder="VD: Ăn trưa" />
+        </Form.Item>
+
+        {projection && (
+          <Alert
+            type={projection.exceeded ? 'error' : 'warning'}
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={
+              projection.exceeded
+                ? `Vượt hạn mức: ${formatMoney(projection.projected)} / ${formatMoney(projection.limit)} — cần nhập lý do.`
+                : `Chạm ngưỡng 75%: ${formatMoney(projection.projected)} / ${formatMoney(projection.limit)}.`
+            }
+          />
+        )}
+
+        {projection?.exceeded && (
+          <Form.Item
+            name="overrideReason"
+            label="Lý do vượt hạn mức"
+            rules={[{ required: true, message: 'Nhập lý do khi vượt hạn mức.' }]}
+          >
+            <Input.TextArea rows={2} maxLength={300} placeholder="VD: Mua thuốc cho gia đình" />
+          </Form.Item>
+        )}
+      </Form>
+    </Modal>
+  )
+}
