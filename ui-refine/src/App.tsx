@@ -39,18 +39,28 @@ const pageTitles: Record<PageKey, string> = {
 export default function App() {
   const [page, setPage] = useState<PageKey>('dashboard')
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
 
   return (
     <Refine dataProvider={photinoDataProvider}>
       <ConfigProvider theme={appTheme}>
         <AntApp>
           <Layout style={{ minHeight: '100vh' }}>
-            <Layout.Sider width={224} theme="light" style={{ borderRight: '1px solid var(--pw-border)' }}>
+            <Layout.Sider
+              width={224}
+              theme="light"
+              collapsible
+              collapsed={collapsed}
+              onCollapse={setCollapsed}
+              breakpoint="lg"
+              style={{ borderRight: '1px solid var(--pw-border)' }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '20px 24px 28px' }}>
                 <div
                   style={{
                     width: 34,
                     height: 34,
+                    flexShrink: 0,
                     borderRadius: 10,
                     background: 'var(--pw-primary)',
                     color: '#fff',
@@ -63,16 +73,18 @@ export default function App() {
                 >
                   PW
                 </div>
-                <div>
-                  <Typography.Text strong style={{ fontSize: 15 }}>
-                    Personal Workspace
-                  </Typography.Text>
-                  <div>
-                    <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                      Local-first
+                {!collapsed && (
+                  <div style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                    <Typography.Text strong style={{ fontSize: 15 }}>
+                      Personal Workspace
                     </Typography.Text>
+                    <div>
+                      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                        Local-first
+                      </Typography.Text>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
               <Menu
                 mode="inline"
@@ -82,7 +94,7 @@ export default function App() {
                 style={{ borderInlineEnd: 'none' }}
               />
             </Layout.Sider>
-            <Layout>
+            <Layout style={{ minWidth: 0 }}>
               <Layout.Header
                 style={{
                   background: '#FFFFFF',
@@ -93,10 +105,11 @@ export default function App() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: 12,
                 }}
               >
                 <Typography.Text strong>{pageTitles[page]}</Typography.Text>
-                <Space size={16} align="center">
+                <Space size={16} align="center" style={{ flexShrink: 0 }}>
                   <Typography.Text
                     keyboard
                     onClick={() => setPaletteOpen(true)}
@@ -105,7 +118,7 @@ export default function App() {
                     Ctrl K
                   </Typography.Text>
                   <NotificationBell />
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                     {new Date().toLocaleDateString('vi-VN', {
                       weekday: 'long',
                       day: '2-digit',
@@ -115,7 +128,7 @@ export default function App() {
                   </Typography.Text>
                 </Space>
               </Layout.Header>
-              <Layout.Content style={{ padding: 28 }}>
+              <Layout.Content style={{ padding: 28, minWidth: 0, overflowX: 'auto' }}>
                 {page === 'dashboard' && <DashboardPage onNavigate={setPage} />}
                 {page === 'finance' && <FinancePage />}
                 {page === 'vault' && <VaultPage />}

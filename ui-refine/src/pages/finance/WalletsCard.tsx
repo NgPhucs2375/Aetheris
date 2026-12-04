@@ -11,11 +11,18 @@ import {
   InputNumber,
   Modal,
   Row,
+  Select,
   Space,
   Typography,
 } from 'antd'
 import { MoreOutlined, PlusOutlined } from '@ant-design/icons'
-import { api, formatMoney, type WalletDto } from '../../api'
+import {
+  api,
+  CURRENCY_OPTIONS,
+  formatMoneyByCurrency,
+  type WalletDto,
+} from '../../api'
+import { findBankBrand } from './bankBrands'
 
 interface WalletsCardProps {
   wallets: WalletDto[]
@@ -28,12 +35,19 @@ interface WalletFormValues {
   balance?: number
 }
 
+const inputFormatter = (value: number | undefined) =>
+  `${new Intl.NumberFormat('vi-VN').format(value ?? 0)}`
+
+const inputParser = (display: string | undefined) =>
+  Number(display?.replace(/\./g, '').replace(/,/g, '.') ?? 0)
+
 export function WalletsCard({ wallets, onRefresh }: WalletsCardProps) {
-  const { message } = AntApp.useApp()
+  const { message, modal } = AntApp.useApp()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<WalletDto | null>(null)
   const [saving, setSaving] = useState(false)
   const [form] = Form.useForm<WalletFormValues>()
+  const watchedCurrency = Form.useWatch('currency', form) ?? 'VND'
 
   const fail = (reason: unknown) =>
     message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
@@ -57,10 +71,10 @@ export function WalletsCard({ wallets, onRefresh }: WalletsCardProps) {
     setSaving(true)
     try {
       if (editing) {
-        await api.updateWallet(editing.id, values.name.trim(), values.currency.trim())
+        await api.updateWallet(editing.id, values.name.trim(), values.currency)
         message.success('Đã cập nhật ví.')
       } else {
-        await api.createWallet(values.name.trim(), values.balance ?? 0, values.currency.trim())
+        await api.createWallet(values.name.trim(), values.balance ?? 0, values.currency)
         message.success('Đã thêm ví.')
       }
       setOpen(false)
@@ -80,6 +94,27 @@ export function WalletsCard({ wallets, onRefresh }: WalletsCardProps) {
     } catch (reason) {
       fail(reason)
     }
+  }
+
+  const confirmDelete = (wallet: WalletDto) => {
+    modal.confirm({
+      title: `Xóa ví "${wallet.name}"?`,
+      content:
+        'Chỉ xóa được ví chưa có giao dịch nào. Ví đã dùng để ghi thu chi thì hãy chọn "Lưu trữ" để ẩn đi.',
+      okText: 'Xóa',
+      okButtonProps: { danger: true },
+      cancelText: 'Hủy',
+      onOk: async () => {
+        try {
+          await api.deleteWallet(wallet.id)
+          message.success('Đã xóa ví.')
+          await onRefresh()
+        } catch (reason) {
+          fail(reason)
+          throw reason
+        }
+      },
+    })
   }
 
   return (
@@ -103,63 +138,75 @@ export function WalletsCard({ wallets, onRefresh }: WalletsCardProps) {
         </Empty>
       ) : (
         <Row gutter={[12, 12]}>
-          {wallets.map((wallet) => (
-            <Col span={12} key={wallet.id}>
-              <Card
-                size="small"
-                styles={{ body: { padding: 14 } }}
-                style={{ borderColor: wallet.isArchived ? '#F0F0F5' : undefined }}
-              >
-                <Space style={{ width: '100%', justifyContent: 'space-between' }} align="start">
-                  <Space align="center" size={10}>
-                    <div
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 10,
-                        background: wallet.isArchived ? '#F0F0F5' : '#EFEBFF',
-                        color: wallet.isArchived ? '#8C8C8C' : '#4B3FBF',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: 600,
+          {wallets.map((wallet) => {
+            const brand = findBankBrand(wallet.name)
+            const avatarText = brand ? brand.short : wallet.name.charAt(0).toUpperCase()
+            const avatarBackground = wallet.isArchived
+              ? '#F0F0F5'
+              : (brand?.background ?? '#EFEBFF')
+            const avatarColor = wallet.isArchived ? '#8C8C8C' : (brand?.color ?? '#4B3FBF')
+            return (
+              <Col span={12} key={wallet.id}>
+                <Card
+                  size="small"
+                  styles={{ body: { padding: 14 } }}
+                  style={{ borderColor: wallet.isArchived ? '#F0F0F5' : undefined }}
+                >
+                  <Space style={{ width: '100%', justifyContent: 'space-between' }} align="start">
+                    <Space align="center" size={10}>
+                      <div
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 10,
+                          background: avatarBackground,
+                          color: avatarColor,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 700,
+                          fontSize: brand ? 11 : 14,
+                        }}
+                        title={brand ? wallet.name : undefined}
+                      >
+                        {avatarText}
+                      </div>
+                      <Space direction="vertical" size={0}>
+                        <Typography.Text strong>{wallet.name}</Typography.Text>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          {wallet.currency}
+                          {wallet.isArchived ? ' · Đã lưu trữ' : ''}
+                        </Typography.Text>
+                      </Space>
+                    </Space>
+                    <Dropdown
+                      trigger={['click']}
+                      menu={{
+                        items: [
+                          { key: 'edit', label: 'Sửa ví' },
+                          {
+                            key: 'archive',
+                            label: wallet.isArchived ? 'Khôi phục' : 'Lưu trữ',
+                          },
+                          { key: 'delete', label: 'Xóa ví', danger: true },
+                        ],
+                        onClick: ({ key }) => {
+                          if (key === 'edit') openEdit(wallet)
+                          else if (key === 'delete') confirmDelete(wallet)
+                          else toggleArchive(wallet).catch(fail)
+                        },
                       }}
                     >
-                      {wallet.name.charAt(0).toUpperCase()}
-                    </div>
-                    <Space direction="vertical" size={0}>
-                      <Typography.Text strong>{wallet.name}</Typography.Text>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {wallet.currency}
-                        {wallet.isArchived ? ' · Đã lưu trữ' : ''}
-                      </Typography.Text>
-                    </Space>
+                      <Button type="text" size="small" icon={<MoreOutlined />} />
+                    </Dropdown>
                   </Space>
-                  <Dropdown
-                    trigger={['click']}
-                    menu={{
-                      items: [
-                        { key: 'edit', label: 'Sửa ví' },
-                        {
-                          key: 'archive',
-                          label: wallet.isArchived ? 'Khôi phục' : 'Lưu trữ',
-                        },
-                      ],
-                      onClick: ({ key }) => {
-                        if (key === 'edit') openEdit(wallet)
-                        else toggleArchive(wallet).catch(fail)
-                      },
-                    }}
-                  >
-                    <Button type="text" size="small" icon={<MoreOutlined />} />
-                  </Dropdown>
-                </Space>
-                <Typography.Title level={5} style={{ margin: '10px 0 0' }}>
-                  {formatMoney(wallet.balance)}
-                </Typography.Title>
-              </Card>
-            </Col>
-          ))}
+                  <Typography.Title level={5} style={{ margin: '10px 0 0' }}>
+                    {formatMoneyByCurrency(wallet.balance, wallet.currency)}
+                  </Typography.Title>
+                </Card>
+              </Col>
+            )
+          })}
         </Row>
       )}
 
@@ -175,16 +222,26 @@ export function WalletsCard({ wallets, onRefresh }: WalletsCardProps) {
       >
         <Form form={form} layout="vertical">
           <Form.Item name="name" label="Tên ví" rules={[{ required: true, message: 'Nhập tên ví.' }]}>
-            <Input placeholder="VD: Tiền mặt, Vietcombank" maxLength={100} />
+            <Input placeholder="VD: Tiền mặt, ACB, Vietcombank" maxLength={100} />
+          </Form.Item>
+          <Form.Item name="currency" label="Tiền tệ" rules={[{ required: true }]}>
+            <Select options={CURRENCY_OPTIONS} showSearch optionFilterProp="label" />
           </Form.Item>
           {!editing && (
-            <Form.Item name="balance" label="Số dư ban đầu">
-              <InputNumber style={{ width: '100%' }} min={0} step={10000} />
+            <Form.Item
+              name="balance"
+              label={`Số dư ban đầu (${watchedCurrency})`}
+            >
+              <InputNumber
+                style={{ width: '100%' }}
+                min={0}
+                step={watchedCurrency === 'VND' ? 10000 : 1}
+                precision={watchedCurrency === 'VND' ? 0 : 2}
+                formatter={inputFormatter}
+                parser={inputParser}
+              />
             </Form.Item>
           )}
-          <Form.Item name="currency" label="Tiền tệ" rules={[{ required: true }]}>
-            <Input maxLength={8} />
-          </Form.Item>
         </Form>
       </Modal>
     </Card>

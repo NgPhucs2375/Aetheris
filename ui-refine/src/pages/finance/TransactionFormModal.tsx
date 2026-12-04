@@ -12,11 +12,13 @@ import {
   Row,
   Select,
   Switch,
+  Typography,
 } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import {
   api,
   formatMoney,
+  formatMoneyByCurrency,
   TransactionType,
   type CategoryDto,
   type CreateTransactionPayload,
@@ -225,6 +227,18 @@ export function TransactionFormModal({
                         .map((wallet) => ({ value: wallet.id, label: wallet.name }))}
                     />
                   </Form.Item>
+                  {(() => {
+                    const wallet = wallets.find((item) => item.id === watched?.walletId)
+                    if (!wallet) return null
+                    return (
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 12, display: 'block', marginTop: -14, marginBottom: 8 }}
+                      >
+                        Số dư: {formatMoneyByCurrency(wallet.balance, wallet.currency)}
+                      </Typography.Text>
+                    )
+                  })()}
                 </Col>
                 <Col span={12}>
                   <Form.Item

@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Domain.Enums;
 using PersonalWorkspace.Domain.StateMachines;
@@ -45,8 +46,12 @@ public sealed class GetDashboardSummaryQueryHandler
         var balances = await _context.Wallets
             .AsNoTracking()
             .Where(wallet => !wallet.IsArchived)
-            .Select(wallet => wallet.Balance)
+            .Select(wallet => new { wallet.Balance, wallet.Currency })
             .ToListAsync(cancellationToken);
+
+        var rates = await WorkspaceSettings.GetExchangeRatesAsync(_context, cancellationToken);
+        var walletTotalVnd = balances.Sum(wallet =>
+            wallet.Balance * rates.GetValueOrDefault(wallet.Currency.ToUpperInvariant(), 1m));
 
         var vaultCount = await _context.VaultDocuments
             .AsNoTracking()
@@ -87,7 +92,8 @@ public sealed class GetDashboardSummaryQueryHandler
         return new DashboardSummaryDto(
             income,
             expense,
-            balances.Sum(),
+            balances.Sum(wallet => wallet.Balance),
+            walletTotalVnd,
             vaultCount,
             activeTaskCount,
             alerts);

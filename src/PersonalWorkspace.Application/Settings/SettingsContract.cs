@@ -4,8 +4,15 @@ namespace PersonalWorkspace.Application.Settings;
 
 public sealed record WorkPeriodDto(string Start, string End);
 
-public sealed record SettingsDto(IReadOnlyList<WorkPeriodDto> WorkHours, string VaultRootPath);
+public sealed record ExchangeRateDto(string Currency, decimal RateToVnd);
+
+public sealed record SettingsDto(
+    IReadOnlyList<WorkPeriodDto> WorkHours,
+    string VaultRootPath,
+    IReadOnlyList<ExchangeRateDto> ExchangeRates);
 
 public sealed record GetSettingsQuery : IRequest<SettingsDto>;
 
 public sealed record UpdateWorkHoursCommand(IReadOnlyList<WorkPeriodDto> Periods) : IRequest<Unit>;
+
+public sealed record UpdateExchangeRatesCommand(IReadOnlyList<ExchangeRateDto> Rates) : IRequest<Unit>;

@@ -24,6 +24,7 @@ internal static class Program
             var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             dbContext.Database.Migrate();
             dbContext.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+            CategorySeeder.SeedIfEmpty(dbContext);
         }
 
         var contentLocation = Environment.GetEnvironmentVariable("PHOTINO_DEV_URL")

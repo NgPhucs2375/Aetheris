@@ -8,6 +8,7 @@ public sealed record DashboardSummaryDto(
     decimal MonthIncome,
     decimal MonthExpense,
     decimal WalletTotal,
+    decimal WalletTotalVnd,
     int VaultCount,
     int ActiveTaskCount,
     IReadOnlyList<BudgetAlertDto> BudgetAlerts);

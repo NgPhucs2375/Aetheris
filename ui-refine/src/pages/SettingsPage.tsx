@@ -6,6 +6,7 @@ import {
   Card,
   Col,
   Form,
+  InputNumber,
   Row,
   Space,
   TimePicker,
@@ -13,7 +14,7 @@ import {
 } from 'antd'
 import { DeleteOutlined, PlusOutlined, SaveOutlined, CloudDownloadOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
-import { api, type WorkPeriod } from '../api'
+import { api, type ExchangeRateDto, type WorkPeriod } from '../api'
 import { PageHeader } from '../components/PageHeader'
 
 interface PeriodFormValues {
@@ -21,12 +22,25 @@ interface PeriodFormValues {
   end: Dayjs
 }
 
+interface RatesFormValues {
+  rates: ExchangeRateDto[]
+}
+
+const rateFormatter = (value: number | undefined) =>
+  `${new Intl.NumberFormat('vi-VN').format(value ?? 0)}`
+
+const rateParser = (display: string | undefined) =>
+  Number(display?.replace(/\./g, '') ?? 0)
+
 export function SettingsPage() {
   const { message } = AntApp.useApp()
   const [form] = Form.useForm<{ periods: PeriodFormValues[] }>()
+  const [ratesForm] = Form.useForm<RatesFormValues>()
   const [vaultRootPath, setVaultRootPath] = useState('')
   const [coreVersion, setCoreVersion] = useState('…')
   const [saving, setSaving] = useState(false)
+  const [savingRates, setSavingRates] = useState(false)
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRateDto[]>([])
   const [backingUp, setBackingUp] = useState(false)
   const [backupPath, setBackupPath] = useState<string | null>(null)
 
@@ -35,6 +49,8 @@ export function SettingsPage() {
       .getSettings()
       .then((settings) => {
         setVaultRootPath(settings.vaultRootPath)
+        setExchangeRates(settings.exchangeRates ?? [])
+        ratesForm.setFieldsValue({ rates: settings.exchangeRates ?? [] })
         form.setFieldsValue({
           periods: settings.workHours.map((period) => ({
             start: dayjs(period.start, 'HH:mm'),
@@ -50,7 +66,7 @@ export function SettingsPage() {
       .ping()
       .then((result) => setCoreVersion(result.version))
       .catch(() => setCoreVersion('không tải được'))
-  }, [form, message])
+  }, [form, message, ratesForm])
 
   const saveWorkHours = async (values: { periods: PeriodFormValues[] }) => {
     const periods: WorkPeriod[] = values.periods.map((period) => ({
@@ -78,6 +94,18 @@ export function SettingsPage() {
       message.error(reason instanceof Error ? reason.message : 'Không tạo được bản sao lưu.')
     } finally {
       setBackingUp(false)
+    }
+  }
+
+  const saveExchangeRates = async (values: RatesFormValues) => {
+    setSavingRates(true)
+    try {
+      await api.updateExchangeRates(values.rates)
+      message.success('Đã lưu tỷ giá. Số dư trên Tổng quan sẽ quy đổi theo tỷ giá mới.')
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không lưu được tỷ giá.')
+    } finally {
+      setSavingRates(false)
     }
   }
 
@@ -165,6 +193,42 @@ export function SettingsPage() {
                   showIcon
                   message="Mật khẩu chính không được lưu. Nếu quên, tài liệu đã mã hóa không thể khôi phục."
                 />
+              </Space>
+            </Card>
+
+            <Card title="Tỷ giá quy đổi (sang VND)">
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                <Typography.Text type="secondary">
+                  Tỷ giá tham khảo để quy đổi số dư ví ngoại tệ về VND trên Tổng quan. Bạn có thể
+                  chỉnh theo tỷ giá thực tế.
+                </Typography.Text>
+                <Form form={ratesForm} onFinish={saveExchangeRates} layout="vertical">
+                  {exchangeRates.map((rate, index) => (
+                    <Form.Item
+                      key={rate.currency}
+                      name={['rates', index, 'rateToVnd']}
+                      label={`1 ${rate.currency} = ? VND`}
+                      rules={[{ required: true, message: 'Nhập tỷ giá.' }]}
+                      style={{ marginBottom: 10 }}
+                    >
+                      <InputNumber
+                        style={{ width: '100%' }}
+                        min={1}
+                        step={100}
+                        formatter={rateFormatter}
+                        parser={rateParser}
+                      />
+                    </Form.Item>
+                  ))}
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    icon={<SaveOutlined />}
+                    loading={savingRates}
+                  >
+                    Lưu tỷ giá
+                  </Button>
+                </Form>
               </Space>
             </Card>
 

@@ -115,6 +115,7 @@ function mockResponse(action: string): unknown {
       monthIncome: 18_000_000,
       monthExpense: 3_010_000,
       walletTotal: 14_950_000,
+      walletTotalVnd: 14_950_000,
       vaultCount: 2,
       activeTaskCount: 2,
       budgetAlerts: [
@@ -145,6 +146,13 @@ function mockResponse(action: string): unknown {
         { start: '19:30', end: '22:00' },
       ],
       vaultRootPath: 'C:\\Users\\you\\PersonalVault',
+      exchangeRates: [
+        { currency: 'USD', rateToVnd: 25450 },
+        { currency: 'EUR', rateToVnd: 27400 },
+        { currency: 'GBP', rateToVnd: 32000 },
+        { currency: 'JPY', rateToVnd: 168 },
+        { currency: 'CNY', rateToVnd: 3450 },
+      ],
     }
   }
   if (action === 'backup.create') {

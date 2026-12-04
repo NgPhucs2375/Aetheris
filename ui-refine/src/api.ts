@@ -102,6 +102,7 @@ export interface DashboardSummaryDto {
   monthIncome: number
   monthExpense: number
   walletTotal: number
+  walletTotalVnd: number
   vaultCount: number
   activeTaskCount: number
   budgetAlerts: BudgetAlertDto[]
@@ -207,9 +208,15 @@ export interface WorkPeriod {
   end: string
 }
 
+export interface ExchangeRateDto {
+  currency: string
+  rateToVnd: number
+}
+
 export interface SettingsDto {
   workHours: WorkPeriod[]
   vaultRootPath: string
+  exchangeRates: ExchangeRateDto[]
 }
 
 export interface CreateTransactionPayload {
@@ -296,6 +303,7 @@ export const api = {
     invoke<null>('wallets.update', { id, name, currency }),
   archiveWallet: (id: string, archived: boolean) =>
     invoke<null>('wallets.archive', { id, archived }),
+  deleteWallet: (id: string) => invoke<null>('wallets.delete', { id }),
 
   categories: () => invoke<CategoryDto[]>('categories.list'),
   createCategory: (payload: CreateCategoryPayload) =>
@@ -346,11 +354,27 @@ export const api = {
   getSettings: () => invoke<SettingsDto>('settings.get'),
   updateWorkHours: (periods: WorkPeriod[]) =>
     invoke<null>('settings.workhours.update', { periods }),
+  updateExchangeRates: (rates: ExchangeRateDto[]) =>
+    invoke<null>('settings.exchangerates.update', { rates }),
   createBackup: () => invoke<string>('backup.create'),
 }
 
 export function formatMoney(value: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(value)} ₫`
+}
+
+export const CURRENCY_OPTIONS = [
+  { value: 'VND', label: 'VND — Việt Nam Đồng' },
+  { value: 'USD', label: 'USD — Đô la Mỹ' },
+  { value: 'EUR', label: 'EUR — Euro' },
+  { value: 'JPY', label: 'JPY — Yên Nhật' },
+  { value: 'GBP', label: 'GBP — Bảng Anh' },
+  { value: 'CNY', label: 'CNY — Nhân dân tệ' },
+]
+
+export function formatMoneyByCurrency(value: number, currency: string): string {
+  if (currency === 'VND') return formatMoney(value)
+  return `${new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ${currency}`
 }
 
 export function formatBytes(bytes: number): string {

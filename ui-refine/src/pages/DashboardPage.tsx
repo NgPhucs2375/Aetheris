@@ -101,8 +101,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 <WalletOutlined />
               </div>
               <Statistic
-                title="Tổng số dư ví"
-                value={formatMoney(summary?.walletTotal ?? 0)}
+                title="Tổng số dư (quy VND)"
+                value={formatMoney(summary?.walletTotalVnd ?? 0)}
                 valueStyle={{ fontSize: 20 }}
               />
             </Space>

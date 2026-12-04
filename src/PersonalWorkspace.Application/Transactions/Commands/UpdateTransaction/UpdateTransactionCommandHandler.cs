@@ -41,6 +41,14 @@ public sealed class UpdateTransactionCommandHandler : IRequestHandler<UpdateTran
         }
 
         Revert(oldWallet, transaction.Amount, transaction.Type);
+        var projectedBalance = newWallet.Balance
+                               + (request.Type == TransactionType.Income ? request.Amount : -request.Amount);
+        if (projectedBalance < 0)
+        {
+            Apply(oldWallet, transaction.Amount, transaction.Type);
+            throw new DomainException(
+                $"Số dư ví không đủ để chi {request.Amount:N0}. Số dư hiện tại: {newWallet.Balance:N0}.");
+        }
         Apply(newWallet, request.Amount, request.Type);
 
         transaction.WalletId = request.WalletId;

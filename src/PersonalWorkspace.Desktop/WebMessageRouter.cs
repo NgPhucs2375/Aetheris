@@ -30,6 +30,7 @@ using PersonalWorkspace.Application.VaultDocuments.Queries.SearchVault;
 using PersonalWorkspace.Application.VaultDocuments.Queries.UnlockVault;
 using PersonalWorkspace.Application.VaultDocuments.Queries.VerifyVaultIntegrity;
 using PersonalWorkspace.Application.Wallets.Commands.CreateWallet;
+using PersonalWorkspace.Application.Wallets.Commands.DeleteWallet;
 using PersonalWorkspace.Application.Wallets.Commands.UpdateWallet;
 using PersonalWorkspace.Application.Wallets.Queries.GetWallets;
 using PersonalWorkspace.Domain.Enums;
@@ -168,6 +169,9 @@ internal static class WebMessageRouter
                     return await mediator.Send(new ArchiveWalletCommand(payload.Id, payload.Archived));
                 }
 
+            case "wallets.delete":
+                return await mediator.Send(new DeleteWalletCommand(Payload<IdPayload>(payloadJson).Id));
+
             case "categories.update":
                 {
                     var payload = Payload<UpdateCategoryPayload>(payloadJson);
@@ -289,6 +293,12 @@ internal static class WebMessageRouter
                     return await mediator.Send(new UpdateWorkHoursCommand(payload.Periods ?? []));
                 }
 
+            case "settings.exchangerates.update":
+                {
+                    var payload = Payload<ExchangeRatesPayload>(payloadJson);
+                    return await mediator.Send(new UpdateExchangeRatesCommand(payload.Rates ?? []));
+                }
+
             case "backup.create":
                 return await mediator.Send(new CreateBackupCommand());
 
@@ -382,4 +392,6 @@ internal static class WebMessageRouter
     private sealed record SearchVaultPayload(string Query);
 
     private sealed record WorkHoursPayload(List<WorkPeriodDto>? Periods);
+
+    private sealed record ExchangeRatesPayload(List<ExchangeRateDto>? Rates);
 }

@@ -38,6 +38,12 @@ public sealed class CreateTransactionCommandHandler
             throw new DomainException("Loại giao dịch không khớp với danh mục.");
         }
 
+        if (request.Type == TransactionType.Expense && request.Amount > wallet.Balance)
+        {
+            throw new DomainException(
+                $"Số dư ví không đủ để chi {request.Amount:N0}. Số dư hiện tại: {wallet.Balance:N0}.");
+        }
+
         if (request.AttachmentDocId is not null
             && await _context.VaultDocuments.FindAsync([request.AttachmentDocId.Value], cancellationToken) is null)
         {

@@ -3,6 +3,7 @@ import {
   App as AntApp,
   Button,
   Card,
+  ColorPicker,
   Empty,
   Form,
   Input,
@@ -50,7 +51,7 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
   const openCreate = () => {
     setEditing(null)
     form.resetFields()
-    form.setFieldsValue({ type: TransactionType.Expense })
+    form.setFieldsValue({ type: TransactionType.Expense, colorHex: '#6C5CE7' })
     setOpen(true)
   }
 
@@ -212,8 +213,12 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
               ) : null
             }
           </Form.Item>
-          <Form.Item name="colorHex" label="Màu hiển thị">
-            <Input placeholder="#6C5CE7" maxLength={9} />
+          <Form.Item
+            name="colorHex"
+            label="Màu hiển thị"
+            getValueFromEvent={(color) => color.toHexString()}
+          >
+            <ColorPicker showText format="hex" />
           </Form.Item>
         </Form>
       </Modal>

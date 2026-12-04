@@ -30,6 +30,12 @@ public sealed class GetSettingsQueryHandler : IRequestHandler<GetSettingsQuery, 
             () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PersonalVault"),
             cancellationToken);
 
+        var rates = await WorkspaceSettings.GetExchangeRatesAsync(_context, cancellationToken);
+        var exchangeRates = rates
+            .OrderBy(pair => pair.Key)
+            .Select(pair => new ExchangeRateDto(pair.Key, pair.Value))
+            .ToList();
+
         List<WorkPeriodDto> periods;
         try
         {
@@ -41,6 +47,6 @@ public sealed class GetSettingsQueryHandler : IRequestHandler<GetSettingsQuery, 
                 WorkspaceSettings.DefaultWorkHoursJson, Options) ?? [];
         }
 
-        return new SettingsDto(periods, vaultRoot);
+        return new SettingsDto(periods, vaultRoot, exchangeRates);
     }
 }
