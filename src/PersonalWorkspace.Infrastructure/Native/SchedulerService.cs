@@ -1,12 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using PersonalWorkspace.Application.Common.Interfaces;
 
 namespace PersonalWorkspace.Infrastructure.Native;
-
-public interface ISchedulerService
-{
-    string ScheduleJson(string requestJson);
-}
 
 public sealed class SchedulerService : ISchedulerService
 {

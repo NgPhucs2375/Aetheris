@@ -1,16 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using PersonalWorkspace.Application.Common.Interfaces;
 
 namespace PersonalWorkspace.Infrastructure.Native;
-
-public interface IVaultCryptoService
-{
-    string Version();
-    string Sha256Hex(byte[] data);
-    byte[] DeriveKey(string password, byte[] salt);
-    byte[] CompressEncrypt(byte[] plain, byte[] key);
-    byte[] DecryptDecompress(byte[] blob, byte[] key);
-}
 
 public sealed class VaultCryptoService : IVaultCryptoService
 {

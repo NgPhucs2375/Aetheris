@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Infrastructure.Native;
 using PersonalWorkspace.Infrastructure.Persistence;
-
 namespace PersonalWorkspace.Infrastructure;
 
 public static class DependencyInjection
