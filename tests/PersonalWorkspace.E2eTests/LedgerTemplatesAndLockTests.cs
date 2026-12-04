@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -331,5 +332,43 @@ public sealed class LedgerTemplatesAndLockTests : IDisposable
 
         var unlockedDelete = Call("transactions.delete", new { id = adjustmentId });
         Assert.True(unlockedDelete.Ok, string.Join("; ", unlockedDelete.Errors));
+    }
+
+    [Fact]
+    public void ExportExcel_ProducesOpenableWorkbook()
+    {
+        var (walletId, expenseCategoryId, _) = SeedFinance();
+        var now = DateTime.UtcNow;
+
+        var created = Call("transactions.create", new
+        {
+            walletId,
+            categoryId = expenseCategoryId,
+            amount = 1_250_000m,
+            type = 2,
+            transactionDate = now
+        });
+        Assert.True(created.Ok, string.Join("; ", created.Errors));
+
+        var export = Call("transactions.exportxlsx", new { year = now.Year, month = now.Month });
+        Assert.True(export.Ok, string.Join("; ", export.Errors));
+
+        var fileName = export.Data.GetProperty("fileName").GetString()!;
+        Assert.EndsWith(".xlsx", fileName);
+
+        var bytes = Convert.FromBase64String(export.Data.GetProperty("base64").GetString()!);
+        Assert.Equal((byte)'P', bytes[0]);
+        Assert.Equal((byte)'K', bytes[1]);
+
+        using var stream = new MemoryStream(bytes);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        var sheet = archive.GetEntry("xl/worksheets/sheet1.xml");
+        Assert.NotNull(sheet);
+
+        using var reader = new StreamReader(sheet!.Open());
+        var xml = reader.ReadToEnd();
+        Assert.Contains("Ăn uống", xml);
+        Assert.Contains("1250000", xml);
+        Assert.Contains("Tổng chi trong tháng", xml);
     }
 }

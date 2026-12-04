@@ -12,6 +12,7 @@ using PersonalWorkspace.Application.Goals.Commands.CreateGoal;
 using PersonalWorkspace.Application.Goals.Commands.UpdateGoal;
 using PersonalWorkspace.Application.Goals.Queries.GetGoals;
 using PersonalWorkspace.Application.Ledger.Commands.SetLedgerLock;
+using PersonalWorkspace.Application.Ledger.Queries.ExportTransactionsExcel;
 using PersonalWorkspace.Application.Ledger.Queries.GetLedgerLockState;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.CreateTask;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.TransitionTask;
@@ -145,6 +146,13 @@ internal static class WebMessageRouter
                 {
                     var payload = Payload<TransactionsListPayload>(payloadJson);
                     return await mediator.Send(new GetTransactionsQuery(payload.Year, payload.Month));
+                }
+
+            case "transactions.exportxlsx":
+                {
+                    var payload = Payload<TransactionsListPayload>(payloadJson);
+                    return await mediator.Send(
+                        new ExportTransactionsExcelQuery(payload.Year, payload.Month));
                 }
 
             case "transactions.create":
@@ -326,6 +334,51 @@ internal static class WebMessageRouter
             case "vault.search":
                 return await mediator.Send(new SearchVaultQuery(Payload<SearchVaultPayload>(payloadJson).Query));
 
+            case "vault.openexternal":
+                {
+                    var payload = Payload<PreviewPayload>(payloadJson);
+                    var preview = await mediator.Send(new PreviewDocumentQuery(payload.Id, payload.Password));
+
+                    var safeName = Path.GetFileName(preview.FileName);
+                    if (string.IsNullOrWhiteSpace(safeName))
+                    {
+                        safeName = "document.bin";
+                    }
+
+                    var baseDir = Path.Combine(Path.GetTempPath(), "PersonalWorkspace", "open");
+                    Directory.CreateDirectory(baseDir);
+                    foreach (var stale in Directory.EnumerateDirectories(baseDir))
+                    {
+                        try
+                        {
+                            if (Directory.GetLastWriteTimeUtc(stale) < DateTime.UtcNow.AddHours(-24))
+                            {
+                                Directory.Delete(stale, recursive: true);
+                            }
+                        }
+                        catch (IOException)
+                        {
+                            // File đang mở bởi ứng dụng khác — bỏ qua dọn dẹp.
+                        }
+                    }
+
+                    var folder = Path.Combine(baseDir, Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(folder);
+                    var path = Path.Combine(folder, safeName);
+                    await File.WriteAllBytesAsync(
+                        path,
+                        Convert.FromBase64String(preview.Base64),
+                        CancellationToken.None);
+
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = path,
+                        UseShellExecute = true
+                    });
+
+                    return new { path };
+                }
+
             case "settings.get":
                 return await mediator.Send(new GetSettingsQuery());
 
@@ -346,6 +399,12 @@ internal static class WebMessageRouter
                     var payload = Payload<UpdateVaultRootPayload>(payloadJson);
                     return await mediator.Send(
                         new UpdateVaultRootCommand(payload.Path ?? string.Empty, payload.MigrateExisting ?? true));
+                }
+
+            case "settings.vaultautolock.update":
+                {
+                    var payload = Payload<VaultAutoLockPayload>(payloadJson);
+                    return await mediator.Send(new UpdateVaultAutoLockCommand(payload.Minutes));
                 }
 
             case "backup.create":
@@ -511,6 +570,8 @@ internal static class WebMessageRouter
     private sealed record ExchangeRatesPayload(List<ExchangeRateDto>? Rates);
 
     private sealed record UpdateVaultRootPayload(string? Path, bool? MigrateExisting);
+
+    private sealed record VaultAutoLockPayload(int Minutes);
 
     private sealed record CreateTemplatePayload(
         string Name,

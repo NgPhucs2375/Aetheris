@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { App as AntApp, Button, Modal, Spin, Typography } from 'antd'
-import { DownloadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, ExportOutlined } from '@ant-design/icons'
 import { api, downloadBase64, type VaultDocumentDto, type VaultPreviewDto } from '../../api'
 
 interface PreviewModalProps {
@@ -48,6 +48,16 @@ export function PreviewModal({ target, password, onClose }: PreviewModalProps) {
   }, [target, password])
 
   const dataUrl = data ? `data:${data.contentType};base64,${data.base64}` : ''
+
+  const openExternal = async () => {
+    if (!target || !password) return
+    try {
+      await api.openVaultExternal(target.id, password)
+      message.success('Đã mở tài liệu bằng ứng dụng mặc định của Windows.')
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không mở được bằng ứng dụng ngoài.')
+    }
+  }
 
   return (
     <Modal
@@ -111,6 +121,13 @@ export function PreviewModal({ target, password, onClose }: PreviewModalProps) {
         <Typography.Paragraph type="secondary" style={{ textAlign: 'center', padding: 24 }}>
           Không thể tải bản xem trước.
         </Typography.Paragraph>
+      )}
+      {!loading && data && (
+        <div style={{ textAlign: 'right', marginTop: 12 }}>
+          <Button icon={<ExportOutlined />} onClick={() => openExternal()}>
+            Mở bằng ứng dụng ngoài
+          </Button>
+        </div>
       )}
     </Modal>
   )

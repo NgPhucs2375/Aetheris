@@ -1,6 +1,9 @@
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalWorkspace.Application;
+using PersonalWorkspace.Application.Scheduling.Commands.ApplySchedule;
+using PersonalWorkspace.Application.Scheduling.Commands.PreviewSchedule;
 using PersonalWorkspace.Infrastructure;
 using PersonalWorkspace.Infrastructure.Persistence;
 using Photino.NET;
@@ -25,6 +28,22 @@ internal static class Program
             dbContext.Database.Migrate();
             dbContext.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
             CategorySeeder.SeedIfEmpty(dbContext);
+        }
+
+        // Desktop app không chạy nền 24/7 — xếp lịch tự động cho backlog mỗi lần mở app.
+        try
+        {
+            using var schedulingScope = provider.CreateScope();
+            var mediator = schedulingScope.ServiceProvider.GetRequiredService<IMediator>();
+            var preview = mediator.Send(new PreviewScheduleQuery()).GetAwaiter().GetResult();
+            if (preview.Assignments.Count > 0)
+            {
+                mediator.Send(new ApplyScheduleCommand(preview.Assignments)).GetAwaiter().GetResult();
+            }
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"Bỏ qua xếp lịch tự động khi khởi động: {exception.Message}");
         }
 
         var contentLocation = Environment.GetEnvironmentVariable("PHOTINO_DEV_URL")

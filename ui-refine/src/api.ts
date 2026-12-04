@@ -217,12 +217,18 @@ export interface ExchangeRateDto {
 export interface SettingsDto {
   workHours: WorkPeriod[]
   vaultRootPath: string
+  vaultAutoLockMinutes: number
   exchangeRates: ExchangeRateDto[]
 }
 
 export interface VaultRootUpdateResult {
   vaultRootPath: string
   migratedFiles: number
+}
+
+export interface ExcelFileDto {
+  fileName: string
+  base64: string
 }
 
 export interface CreateTransactionPayload {
@@ -393,10 +399,16 @@ export const api = {
     invoke<null>('settings.exchangerates.update', { rates }),
   updateVaultRoot: (path: string, migrateExisting: boolean) =>
     invoke<VaultRootUpdateResult>('settings.vaultroot.update', { path, migrateExisting }),
+  updateVaultAutoLock: (minutes: number) =>
+    invoke<null>('settings.vaultautolock.update', { minutes }),
   pickFolder: async () => {
     const result = await invoke<{ path: string | null }>('dialog.pickfolder')
     return result?.path ?? null
   },
+  exportTransactionsExcel: (year: number, month: number) =>
+    invoke<ExcelFileDto>('transactions.exportxlsx', { year, month }),
+  openVaultExternal: (id: string, password: string) =>
+    invoke<{ path: string }>('vault.openexternal', { id, password }),
   createBackup: () => invoke<string>('backup.create'),
 
   templates: () => invoke<LedgerTemplateDto[]>('templates.list'),

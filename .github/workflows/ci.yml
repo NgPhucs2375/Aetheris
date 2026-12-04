@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build native core (personal_core.dll)
+        run: cargo build --release --manifest-path core-rust/Cargo.toml
+
+      - name: Test native core
+        run: cargo test --manifest-path core-rust/Cargo.toml
+
+      - name: .NET SDK 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build solution
+        run: dotnet build -c Release
+
+      - name: Test .NET (domain + E2E)
+        run: dotnet test -c Release --no-build
+
+      - name: Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui-refine/package-lock.json
+
+      - name: Build UI (tsc + vite)
+        working-directory: ui-refine
+        run: |
+          npm ci
+          npm run build

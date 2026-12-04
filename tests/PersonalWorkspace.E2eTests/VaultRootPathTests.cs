@@ -104,6 +104,17 @@ public sealed class VaultRootPathTests : IDisposable
         var settings = Call("settings.get");
         Assert.True(settings.Ok, string.Join("; ", settings.Errors));
         Assert.Equal(vaultB, settings.Data.GetProperty("vaultRootPath").GetString());
+        Assert.Equal(10, settings.Data.GetProperty("vaultAutoLockMinutes").GetInt32());
+
+        var updateLock = Call("settings.vaultautolock.update", new { minutes = 5 });
+        Assert.True(updateLock.Ok, string.Join("; ", updateLock.Errors));
+
+        var afterLock = Call("settings.get");
+        Assert.Equal(5, afterLock.Data.GetProperty("vaultAutoLockMinutes").GetInt32());
+
+        var invalidLock = Call("settings.vaultautolock.update", new { minutes = 0 });
+        Assert.False(invalidLock.Ok);
+        Assert.Contains(invalidLock.Errors, error => error.Contains("1 đến 120"));
 
         var preview = Call("vault.preview", new { id = documentId, password = "master123" });
         Assert.True(preview.Ok, string.Join("; ", preview.Errors));

@@ -12,10 +12,11 @@ import {
   Typography,
   Upload,
 } from 'antd'
-import { DownloadOutlined, UploadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, FileExcelOutlined, UploadOutlined } from '@ant-design/icons'
 import type { Dayjs } from 'dayjs'
 import {
   api,
+  downloadBase64,
   formatMoney,
   TransactionType,
   type CategoryDto,
@@ -54,6 +55,7 @@ export function ReportsTab({ transactions, categories, month, onRefresh }: Repor
   const { message } = AntApp.useApp()
   const [history, setHistory] = useState<MonthBucket[]>([])
   const [importing, setImporting] = useState(false)
+  const [exportingExcel, setExportingExcel] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -119,6 +121,19 @@ export function ReportsTab({ transactions, categories, month, onRefresh }: Repor
     ...history.map((bucket) => Math.max(bucket.income, bucket.expense)),
   )
 
+  const handleExportExcel = async () => {
+    setExportingExcel(true)
+    try {
+      const result = await api.exportTransactionsExcel(month.year(), month.month() + 1)
+      downloadBase64(result.base64, result.fileName)
+      message.success(`Đã xuất ${result.fileName}.`)
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không xuất được Excel.')
+    } finally {
+      setExportingExcel(false)
+    }
+  }
+
   const handleImport = async (file: File) => {
     setImporting(true)
     try {
@@ -154,6 +169,14 @@ export function ReportsTab({ transactions, categories, month, onRefresh }: Repor
             onClick={() => exportTransactionsCsv(transactions)}
           >
             Xuất CSV
+          </Button>
+          <Button
+            icon={<FileExcelOutlined />}
+            loading={exportingExcel}
+            disabled={transactions.length === 0}
+            onClick={() => handleExportExcel()}
+          >
+            Xuất Excel
           </Button>
           <Upload accept=".csv" showUploadList={false} beforeUpload={handleImport}>
             <Button icon={<UploadOutlined />} loading={importing}>

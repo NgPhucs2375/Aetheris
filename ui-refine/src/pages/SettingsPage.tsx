@@ -49,6 +49,9 @@ export function SettingsPage() {
   const [migrateVaultFiles, setMigrateVaultFiles] = useState(true)
   const [savingVaultRoot, setSavingVaultRoot] = useState(false)
   const [pickingFolder, setPickingFolder] = useState(false)
+  const [autoLock, setAutoLock] = useState(10)
+  const [autoLockSaved, setAutoLockSaved] = useState(10)
+  const [savingAutoLock, setSavingAutoLock] = useState(false)
   const [coreVersion, setCoreVersion] = useState('…')
   const [saving, setSaving] = useState(false)
   const [savingRates, setSavingRates] = useState(false)
@@ -62,6 +65,8 @@ export function SettingsPage() {
       .then((settings) => {
         setVaultRootPath(settings.vaultRootPath)
         setVaultDraft(settings.vaultRootPath)
+        setAutoLock(settings.vaultAutoLockMinutes ?? 10)
+        setAutoLockSaved(settings.vaultAutoLockMinutes ?? 10)
         setExchangeRates(settings.exchangeRates ?? [])
         ratesForm.setFieldsValue({ rates: settings.exchangeRates ?? [] })
         form.setFieldsValue({
@@ -137,6 +142,19 @@ export function SettingsPage() {
       message.error(reason instanceof Error ? reason.message : 'Không lưu được thư mục.')
     } finally {
       setSavingVaultRoot(false)
+    }
+  }
+
+  const saveAutoLock = async () => {
+    setSavingAutoLock(true)
+    try {
+      await api.updateVaultAutoLock(autoLock)
+      setAutoLockSaved(autoLock)
+      message.success('Đã lưu thời gian tự khóa Kho tài liệu.')
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không lưu được thời gian tự khóa.')
+    } finally {
+      setSavingAutoLock(false)
     }
   }
 
@@ -267,6 +285,24 @@ export function SettingsPage() {
                     Đang dùng: {vaultRootPath || '—'}
                   </Typography.Text>
                 )}
+                <Space.Compact style={{ width: '100%' }}>
+                  <InputNumber
+                    min={1}
+                    max={120}
+                    value={autoLock}
+                    onChange={(value) => setAutoLock(typeof value === 'number' ? value : 10)}
+                    addonBefore="Tự khóa sau"
+                    addonAfter="phút"
+                    style={{ width: '100%' }}
+                  />
+                  <Button
+                    loading={savingAutoLock}
+                    disabled={autoLock === autoLockSaved}
+                    onClick={() => saveAutoLock()}
+                  >
+                    Lưu
+                  </Button>
+                </Space.Compact>
                 <Alert
                   type="info"
                   showIcon

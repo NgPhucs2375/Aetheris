@@ -30,6 +30,15 @@ public sealed class GetSettingsQueryHandler : IRequestHandler<GetSettingsQuery, 
             () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PersonalVault"),
             cancellationToken);
 
+        var autoLockRaw = await WorkspaceSettings.GetOrCreateAsync(
+            _context,
+            "VaultAutoLockMinutes",
+            () => "10",
+            cancellationToken);
+        var autoLockMinutes = int.TryParse(autoLockRaw, out var parsedAutoLock)
+            ? Math.Clamp(parsedAutoLock, 1, 120)
+            : 10;
+
         var rates = await WorkspaceSettings.GetExchangeRatesAsync(_context, cancellationToken);
         var exchangeRates = rates
             .OrderBy(pair => pair.Key)
@@ -47,6 +56,6 @@ public sealed class GetSettingsQueryHandler : IRequestHandler<GetSettingsQuery, 
                 WorkspaceSettings.DefaultWorkHoursJson, Options) ?? [];
         }
 
-        return new SettingsDto(periods, vaultRoot, exchangeRates);
+        return new SettingsDto(periods, vaultRoot, autoLockMinutes, exchangeRates);
     }
 }

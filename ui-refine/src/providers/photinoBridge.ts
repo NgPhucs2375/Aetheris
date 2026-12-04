@@ -139,6 +139,7 @@ const mockGoals = [
 
 let mockLockedMonth: string | null = null
 let mockVaultRoot = 'C:\\Users\\you\\PersonalVault'
+let mockVaultAutoLock = 10
 
 const mockTemplates = [
   { id: 'tp1', name: 'Tiền nhà', type: 2, walletId: 'w2', walletName: 'Vietcombank', categoryId: 'c1', categoryName: 'Ăn uống', amount: 3_500_000, note: 'Chuyển khoản chủ nhà', dayOfMonth: 5 },
@@ -226,6 +227,7 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
         { start: '19:30', end: '22:00' },
       ],
       vaultRootPath: mockVaultRoot,
+      vaultAutoLockMinutes: mockVaultAutoLock,
       exchangeRates: [
         { currency: 'USD', rateToVnd: 25450 },
         { currency: 'EUR', rateToVnd: 27400 },
@@ -245,6 +247,20 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
     }
     mockVaultRoot = p.path
     return { vaultRootPath: p.path, migratedFiles: p.migrateExisting ? mockVault.length : 0 }
+  }
+  if (action === 'settings.vaultautolock.update') {
+    const p = payload as { minutes?: number }
+    if (!p.minutes || p.minutes < 1 || p.minutes > 120) {
+      throw new Error('Thời gian tự khóa phải từ 1 đến 120 phút.')
+    }
+    mockVaultAutoLock = p.minutes
+    return null
+  }
+  if (action === 'transactions.exportxlsx') {
+    return { fileName: 'giao-dich-mock.xlsx', base64: btoa('PK-mock-workbook') }
+  }
+  if (action === 'vault.openexternal') {
+    return { path: 'C:\\Users\\you\\AppData\\Local\\Temp\\PersonalWorkspace\\open\\mock.txt' }
   }
   if (action === 'backup.create') {
     return 'C:\\Users\\you\\PersonalWorkspace\\Backups\\workspace-backup-mock.zip'

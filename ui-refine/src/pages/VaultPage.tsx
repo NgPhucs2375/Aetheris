@@ -33,6 +33,7 @@ export function VaultPage() {
 
   const [documents, setDocuments] = useState<VaultDocumentDto[]>([])
   const [password, setPassword] = useState<string | null>(null)
+  const [autoLockMinutes, setAutoLockMinutes] = useState(10)
 
   const [statusFilter, setStatusFilter] = useState<number | undefined>()
   const [folderFilter, setFolderFilter] = useState<string | undefined>()
@@ -64,6 +65,34 @@ export function VaultPage() {
   }
 
   useEffect(load, [])
+
+  useEffect(() => {
+    api
+      .getSettings()
+      .then((settings) => {
+        if (settings.vaultAutoLockMinutes > 0) setAutoLockMinutes(settings.vaultAutoLockMinutes)
+      })
+      .catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    if (!password) return
+    const lock = () => {
+      setPassword(null)
+      message.info(`Kho tài liệu đã tự khóa sau ${autoLockMinutes} phút không hoạt động.`)
+    }
+    let timer = window.setTimeout(lock, autoLockMinutes * 60_000)
+    const reset = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(lock, autoLockMinutes * 60_000)
+    }
+    const events = ['pointerdown', 'keydown', 'wheel'] as const
+    events.forEach((name) => window.addEventListener(name, reset, { passive: true }))
+    return () => {
+      window.clearTimeout(timer)
+      events.forEach((name) => window.removeEventListener(name, reset))
+    }
+  }, [password, autoLockMinutes, message])
 
   useEffect(() => {
     const query = ftsQuery.trim()
@@ -337,24 +366,61 @@ export function VaultPage() {
         </Col>
       </Row>
 
-      <DocumentTable
-        documents={filtered}
-        folderOptions={folderOptions}
-        tagOptions={allTags}
-        statusFilter={statusFilter}
-        onStatusFilter={setStatusFilter}
-        folderFilter={folderFilter}
-        onFolderFilter={setFolderFilter}
-        tagFilter={tagFilter}
-        onTagFilter={setTagFilter}
-        ftsQuery={ftsQuery}
-        ftsResults={ftsResults}
-        ftsLoading={ftsLoading}
-        onCloseSearch={closeSearch}
-        onPickResult={handlePickResult}
-        highlightId={highlightId}
-        onAction={(document, key) => handleAction(document, key).catch(fail)}
-      />
+      <Row gutter={16}>
+        <Col span={6}>
+          <Card size="small" title="Thư mục">
+            <Space direction="vertical" size={2} style={{ width: '100%' }}>
+              <Button
+                type={folderFilter === undefined ? 'primary' : 'text'}
+                block
+                style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+                onClick={() => setFolderFilter(undefined)}
+              >
+                Tất cả ({documents.length})
+              </Button>
+              {folderOptions.map((folder) => {
+                const count = documents.filter((document) => document.folder === folder).length
+                return (
+                  <Button
+                    key={folder}
+                    type={folderFilter === folder ? 'primary' : 'text'}
+                    block
+                    style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+                    onClick={() => setFolderFilter(folder)}
+                  >
+                    {folder} ({count})
+                  </Button>
+                )
+              })}
+              {folderOptions.length === 0 && (
+                <Typography.Text type="secondary" style={{ fontSize: 12, padding: '4px 8px' }}>
+                  Chưa có thư mục nào.
+                </Typography.Text>
+              )}
+            </Space>
+          </Card>
+        </Col>
+        <Col span={18}>
+          <DocumentTable
+            documents={filtered}
+            folderOptions={folderOptions}
+            tagOptions={allTags}
+            statusFilter={statusFilter}
+            onStatusFilter={setStatusFilter}
+            folderFilter={folderFilter}
+            onFolderFilter={setFolderFilter}
+            tagFilter={tagFilter}
+            onTagFilter={setTagFilter}
+            ftsQuery={ftsQuery}
+            ftsResults={ftsResults}
+            ftsLoading={ftsLoading}
+            onCloseSearch={closeSearch}
+            onPickResult={handlePickResult}
+            highlightId={highlightId}
+            onAction={(document, key) => handleAction(document, key).catch(fail)}
+          />
+        </Col>
+      </Row>
 
       <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImported={load} />
       <ExportDialog
