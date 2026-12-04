@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Photino.NET" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PersonalWorkspace.Application\PersonalWorkspace.Application.csproj" />
+    <ProjectReference Include="..\PersonalWorkspace.Infrastructure\PersonalWorkspace.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\ui-refine\dist\**\*" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\ui-refine\dist')" />
+  </ItemGroup>
+
+  <Target Name="CopyNativeCore" AfterTargets="Build" Condition="Exists('..\..\core-rust\target\release\personal_core.dll')">
+    <Copy SourceFiles="..\..\core-rust\target\release\personal_core.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
