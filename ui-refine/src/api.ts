@@ -82,6 +82,7 @@ export interface TransactionDto {
   recurrenceUnit: string | null
   recurrenceInterval: number | null
   nextDueDate: string | null
+  isAdjustment: boolean
 }
 
 export interface CreateTransactionResult {
@@ -231,6 +232,7 @@ export interface CreateTransactionPayload {
   recurrenceUnit?: string
   recurrenceInterval?: number
   nextDueDate?: string
+  isAdjustment?: boolean
 }
 
 export interface UpdateTransactionPayload extends CreateTransactionPayload {
@@ -247,12 +249,12 @@ export interface CreateTaskPayload {
   parentId?: string
   documentId?: string
   remindMinutesBefore?: number
+  scheduledStart?: string
+  scheduledEnd?: string
 }
 
 export interface UpdateTaskPayload extends CreateTaskPayload {
   id: string
-  scheduledStart?: string
-  scheduledEnd?: string
 }
 
 export interface CreateCategoryPayload {
@@ -290,6 +292,34 @@ export interface GoalPayload {
 export interface PingResult {
   pong: boolean
   version: string
+}
+
+export interface LedgerTemplateDto {
+  id: string
+  name: string
+  type: TransactionTypeValue
+  walletId: string
+  walletName: string
+  categoryId: string
+  categoryName: string
+  amount: number
+  note: string | null
+  dayOfMonth: number
+}
+
+export interface LedgerTemplatePayload {
+  name: string
+  type: TransactionTypeValue
+  walletId: string
+  categoryId: string
+  amount: number
+  note?: string
+  dayOfMonth: number
+}
+
+export interface LedgerLockStateDto {
+  lockedMonth: string | null
+  lockedUntil: string | null
 }
 
 export const api = {
@@ -357,6 +387,18 @@ export const api = {
   updateExchangeRates: (rates: ExchangeRateDto[]) =>
     invoke<null>('settings.exchangerates.update', { rates }),
   createBackup: () => invoke<string>('backup.create'),
+
+  templates: () => invoke<LedgerTemplateDto[]>('templates.list'),
+  createTemplate: (payload: LedgerTemplatePayload) =>
+    invoke<string>('templates.create', payload),
+  updateTemplate: (id: string, payload: LedgerTemplatePayload) =>
+    invoke<null>('templates.update', { id, ...payload }),
+  deleteTemplate: (id: string) => invoke<null>('templates.delete', { id }),
+  applyTemplate: (id: string) => invoke<CreateTransactionResult>('templates.apply', { id }),
+
+  ledgerLockState: () => invoke<LedgerLockStateDto>('ledger.lockstate'),
+  setLedgerLock: (lockedMonth: string | null) =>
+    invoke<string | null>('ledger.setlock', { lockedMonth }),
 }
 
 export function formatMoney(value: number): string {

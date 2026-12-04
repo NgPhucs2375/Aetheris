@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
+  Alert,
   App as AntApp,
   Button,
   Card,
@@ -25,6 +26,7 @@ import {
 interface QuickEntryRowProps {
   wallets: WalletDto[]
   categories: CategoryDto[]
+  lockedMonth: string | null
   onRefresh: () => Promise<void>
 }
 
@@ -33,7 +35,7 @@ const moneyFormatter = (value?: number | string) =>
 
 const moneyParser = (value?: string) => Number((value ?? '').replace(/[^\d-]/g, ''))
 
-export function QuickEntryRow({ wallets, categories, onRefresh }: QuickEntryRowProps) {
+export function QuickEntryRow({ wallets, categories, lockedMonth, onRefresh }: QuickEntryRowProps) {
   const { message } = AntApp.useApp()
   const [type, setType] = useState<TransactionTypeValue>(TransactionType.Expense)
   const [date, setDate] = useState<Dayjs>(() => dayjs())
@@ -47,6 +49,9 @@ export function QuickEntryRow({ wallets, categories, onRefresh }: QuickEntryRowP
   const activeWallets = wallets.filter((wallet) => !wallet.isArchived)
   const typeCategories = categories.filter((category) => category.type === type)
   const wallet = wallets.find((candidate) => candidate.id === walletId)
+
+  const dateInLockedMonth =
+    lockedMonth != null && date.format('YYYY-MM') === lockedMonth
 
   useEffect(() => {
     if (!walletId && activeWallets.length > 0) setWalletId(activeWallets[0].id)
@@ -63,6 +68,12 @@ export function QuickEntryRow({ wallets, categories, onRefresh }: QuickEntryRowP
   }
 
   const submit = async () => {
+    if (dateInLockedMonth) {
+      message.error(
+        `Tháng ${date.format('MM/YYYY')} đã chốt sổ. Mở lại sổ ở tab Báo cáo để ghi tiếp.`,
+      )
+      return
+    }
     if (!walletId || !categoryId) {
       message.warning('Chọn ví và danh mục trước.')
       return
@@ -116,7 +127,7 @@ export function QuickEntryRow({ wallets, categories, onRefresh }: QuickEntryRowP
     }
   }
 
-  const disabled = activeWallets.length === 0 || categories.length === 0
+  const disabled = activeWallets.length === 0 || categories.length === 0 || dateInLockedMonth
 
   return (
     <Card
@@ -128,6 +139,14 @@ export function QuickEntryRow({ wallets, categories, onRefresh }: QuickEntryRowP
         </Typography.Text>
       }
     >
+      {dateInLockedMonth && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 8 }}
+          message={`Tháng ${date.format('MM/YYYY')} đã chốt sổ — nhập nhanh bị tắt. Mở lại sổ ở tab Báo cáo, hoặc đổi ngày sang tháng khác.`}
+        />
+      )}
       <Flex wrap gap={8} align="center">
         <Segmented
           value={type}

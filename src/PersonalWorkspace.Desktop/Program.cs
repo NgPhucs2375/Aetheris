@@ -35,12 +35,16 @@ internal static class Program
             .SetUseOsDefaultSize(false)
             .SetSize(1280, 800)
             .Center()
+            .SetNotificationsEnabled(true)
             .RegisterWebMessageReceivedHandler((sender, message) =>
             {
                 var response = WebMessageRouter.Handle(message, provider);
                 ((PhotinoWindow)sender).SendWebMessage(response);
             })
             .Load(contentLocation);
+
+        using var reminderService = new ReminderService(window, provider);
+        reminderService.Start();
 
         window.WaitForClose();
     }

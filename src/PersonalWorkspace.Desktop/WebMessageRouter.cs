@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalWorkspace.Application.Backup;
@@ -10,6 +11,8 @@ using PersonalWorkspace.Application.Dashboard.Queries.GetDashboardSummary;
 using PersonalWorkspace.Application.Goals.Commands.CreateGoal;
 using PersonalWorkspace.Application.Goals.Commands.UpdateGoal;
 using PersonalWorkspace.Application.Goals.Queries.GetGoals;
+using PersonalWorkspace.Application.Ledger.Commands.SetLedgerLock;
+using PersonalWorkspace.Application.Ledger.Queries.GetLedgerLockState;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.CreateTask;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.TransitionTask;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.UpdateTask;
@@ -17,6 +20,11 @@ using PersonalWorkspace.Application.ScheduleTasks.Queries.GetTasks;
 using PersonalWorkspace.Application.Scheduling.Commands.ApplySchedule;
 using PersonalWorkspace.Application.Scheduling.Commands.PreviewSchedule;
 using PersonalWorkspace.Application.Settings;
+using PersonalWorkspace.Application.Templates.Commands.ApplyTemplate;
+using PersonalWorkspace.Application.Templates.Commands.CreateTemplate;
+using PersonalWorkspace.Application.Templates.Commands.DeleteTemplate;
+using PersonalWorkspace.Application.Templates.Commands.UpdateTemplate;
+using PersonalWorkspace.Application.Templates.Queries.GetTemplates;
 using PersonalWorkspace.Application.Transactions.Commands.CreateTransaction;
 using PersonalWorkspace.Application.Transactions.Commands.UpdateTransaction;
 using PersonalWorkspace.Application.Transactions.Queries.GetTransactions;
@@ -42,6 +50,15 @@ internal sealed record EnvelopeResponse(string? RequestId, bool Success, object?
 internal static class WebMessageRouter
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly JsonSerializerOptions ResponseOptions = CreateResponseOptions();
+
+    private static JsonSerializerOptions CreateResponseOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new UtcDateTimeJsonConverter());
+        return options;
+    }
 
     public static string Handle(string message, IServiceProvider services)
     {
@@ -135,7 +152,9 @@ internal static class WebMessageRouter
                         payload.Tags,
                         payload.ParentId,
                         payload.DocumentId,
-                        payload.RemindMinutesBefore));
+                        payload.RemindMinutesBefore,
+                        payload.ScheduledStart,
+                        payload.ScheduledEnd));
                 }
 
             case "tasks.transition":
@@ -197,7 +216,8 @@ internal static class WebMessageRouter
                         payload.IsRecurring,
                         payload.RecurrenceUnit,
                         payload.RecurrenceInterval,
-                        payload.NextDueDate));
+                        payload.NextDueDate,
+                        payload.IsAdjustment));
                 }
 
             case "transactions.delete":
@@ -302,6 +322,48 @@ internal static class WebMessageRouter
             case "backup.create":
                 return await mediator.Send(new CreateBackupCommand());
 
+            case "templates.list":
+                return await mediator.Send(new GetTemplatesQuery());
+
+            case "templates.create":
+                {
+                    var payload = Payload<CreateTemplatePayload>(payloadJson);
+                    return await mediator.Send(new CreateTemplateCommand(
+                        payload.Name,
+                        payload.Type,
+                        payload.WalletId,
+                        payload.CategoryId,
+                        payload.Amount,
+                        payload.Note,
+                        payload.DayOfMonth));
+                }
+
+            case "templates.update":
+                {
+                    var payload = Payload<UpdateTemplatePayload>(payloadJson);
+                    return await mediator.Send(new UpdateTemplateCommand(
+                        payload.Id,
+                        payload.Name,
+                        payload.WalletId,
+                        payload.CategoryId,
+                        payload.Amount,
+                        payload.Note,
+                        payload.DayOfMonth));
+                }
+
+            case "templates.delete":
+                return await mediator.Send(new DeleteTemplateCommand(Payload<IdPayload>(payloadJson).Id));
+
+            case "templates.apply":
+                return await mediator.Send(new ApplyTemplateCommand(Payload<IdPayload>(payloadJson).Id));
+
+            case "ledger.lockstate":
+                return await mediator.Send(new GetLedgerLockStateQuery());
+
+            case "ledger.setlock":
+                return await mediator.Send(new SetLedgerLockCommand(
+                    Payload<LedgerLockPayload>(payloadJson).LockedMonth));
+
             default:
                 throw new InvalidOperationException($"Unknown action '{action}'.");
         }
@@ -315,7 +377,28 @@ internal static class WebMessageRouter
 
     private static string Serialize(EnvelopeResponse response)
     {
-        return JsonSerializer.Serialize(response, JsonOptions);
+        return JsonSerializer.Serialize(response, ResponseOptions);
+    }
+
+    // Ngày giờ trong DB về với Kind=Unspecified (ticks UTC); phải trả về UI dạng UTC
+    // có hậu tố "Z" để dayjs chuyển đúng sang giờ địa phương.
+    private sealed class UtcDateTimeJsonConverter : JsonConverter<DateTime>
+    {
+        public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            return reader.GetDateTime();
+        }
+
+        public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options)
+        {
+            var utc = value.Kind switch
+            {
+                DateTimeKind.Utc => value,
+                DateTimeKind.Local => value.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+            };
+            writer.WriteStringValue(utc);
+        }
     }
 
     private sealed record CreateWalletPayload(string Name, decimal Balance, string? Currency);
@@ -331,7 +414,9 @@ internal static class WebMessageRouter
         string? Tags = null,
         Guid? ParentId = null,
         Guid? DocumentId = null,
-        int? RemindMinutesBefore = null);
+        int? RemindMinutesBefore = null,
+        DateTime? ScheduledStart = null,
+        DateTime? ScheduledEnd = null);
 
     private sealed record TransitionTaskPayload(
         Guid Id,
@@ -359,7 +444,8 @@ internal static class WebMessageRouter
         bool IsRecurring = false,
         string? RecurrenceUnit = null,
         int? RecurrenceInterval = null,
-        DateTime? NextDueDate = null);
+        DateTime? NextDueDate = null,
+        bool IsAdjustment = false);
 
     private sealed record IdPayload(Guid Id);
 
@@ -394,4 +480,24 @@ internal static class WebMessageRouter
     private sealed record WorkHoursPayload(List<WorkPeriodDto>? Periods);
 
     private sealed record ExchangeRatesPayload(List<ExchangeRateDto>? Rates);
+
+    private sealed record CreateTemplatePayload(
+        string Name,
+        TransactionType Type,
+        Guid WalletId,
+        Guid CategoryId,
+        decimal Amount,
+        string? Note,
+        int DayOfMonth);
+
+    private sealed record UpdateTemplatePayload(
+        Guid Id,
+        string Name,
+        Guid WalletId,
+        Guid CategoryId,
+        decimal Amount,
+        string? Note,
+        int DayOfMonth);
+
+    private sealed record LedgerLockPayload(string? LockedMonth);
 }

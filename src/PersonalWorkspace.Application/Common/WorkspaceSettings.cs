@@ -13,6 +13,45 @@ internal static class WorkspaceSettings
     public const string DefaultExchangeRatesJson =
         """{"USD":25450,"EUR":27400,"GBP":32000,"JPY":168,"CNY":3450}""";
 
+    public const string LedgerLockedMonthKey = "LedgerLockedMonth";
+
+    public static async Task<DateTime?> GetLedgerLockedUntilAsync(
+        IApplicationDbContext context,
+        CancellationToken cancellationToken)
+    {
+        var month = await GetOrCreateAsync(context, LedgerLockedMonthKey, () => string.Empty, cancellationToken);
+        if (string.IsNullOrWhiteSpace(month)) return null;
+        if (!DateTime.TryParseExact(month, "yyyy-MM", null, System.Globalization.DateTimeStyles.None, out var firstDay))
+        {
+            return null;
+        }
+
+        // "yyyy-MM" là tháng dương lịch địa phương; trả về mốc UTC để so sánh
+        // đúng với transactionDate (lưu dạng ticks UTC).
+        return DateTime.SpecifyKind(firstDay, DateTimeKind.Local)
+            .AddMonths(1)
+            .AddSeconds(-1)
+            .ToUniversalTime();
+    }
+
+    public static async Task SetLedgerLockedMonthAsync(
+        IApplicationDbContext context,
+        string? month,
+        CancellationToken cancellationToken)
+    {
+        var setting = await context.SystemSettings.FindAsync([LedgerLockedMonthKey], cancellationToken);
+        if (setting is null)
+        {
+            context.SystemSettings.Add(new SystemSetting { Key = LedgerLockedMonthKey, Value = month ?? string.Empty });
+        }
+        else
+        {
+            setting.Value = month ?? string.Empty;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
     public static async Task<Dictionary<string, decimal>> GetExchangeRatesAsync(
         IApplicationDbContext context,
         CancellationToken cancellationToken)

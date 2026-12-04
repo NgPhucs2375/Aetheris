@@ -1,37 +1,54 @@
 import { useState } from 'react'
-import { App as AntApp, Card, Col, Row, Space, Tag, Typography } from 'antd'
+import { App as AntApp, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
-import { api, TaskPriorityColor, TaskPriorityLabel, type TaskDto } from '../../api'
+import { api, TaskPriorityLabel, type TaskDto } from '../../api'
 
 interface WeekBoardProps {
   tasks: TaskDto[]
   onReload: () => void
+  onPickSlot: (startIso: string) => void
 }
 
-const dayNames = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN']
-const HOURS = Array.from({ length: 24 }, (_, index) => index)
+const dayNames = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
+const HOURS = Array.from({ length: 17 }, (_, index) => index + 6)
 
-export function WeekBoard({ tasks, onReload }: WeekBoardProps) {
+const PRIORITY_HEX: Record<number, string> = {
+  1: '#8c8c8c',
+  2: '#1677ff',
+  3: '#fa8c16',
+  4: '#f5222d',
+}
+
+export function WeekBoard({ tasks, onReload, onPickSlot }: WeekBoardProps) {
   const { message } = AntApp.useApp()
   const [dragOverKey, setDragOverKey] = useState<string | null>(null)
 
   const weekStart = dayjs().startOf('day').subtract((dayjs().day() + 6) % 7, 'day')
   const weekDays = Array.from({ length: 7 }, (_, index) => weekStart.add(index, 'day'))
 
-  const byDay = new Map<string, TaskDto[]>()
+  const byCell = new Map<string, Map<number, TaskDto[]>>()
+  weekDays.forEach((day) => byCell.set(day.format('YYYY-MM-DD'), new Map()))
   tasks
     .filter((task) => task.scheduledStart)
     .forEach((task) => {
-      const key = dayjs(task.scheduledStart).format('YYYY-MM-DD')
-      const list = byDay.get(key) ?? []
+      const start = dayjs(task.scheduledStart)
+      const dayMap = byCell.get(start.format('YYYY-MM-DD'))
+      if (!dayMap) return
+      const hour = start.hour()
+      const list = dayMap.get(hour) ?? []
       list.push(task)
-      byDay.set(key, list)
+      dayMap.set(hour, list)
     })
-  byDay.forEach((list) =>
-    list.sort(
-      (left, right) =>
-        dayjs(left.scheduledStart!).valueOf() - dayjs(right.scheduledStart!).valueOf(),
+  byCell.forEach((dayMap) =>
+    dayMap.forEach((list) =>
+      list.sort(
+        (left, right) => dayjs(left.scheduledStart!).valueOf() - dayjs(right.scheduledStart!).valueOf(),
+      ),
     ),
+  )
+
+  const backlog = tasks.filter(
+    (task) => !task.scheduledStart && task.status !== 4 && task.status !== 6,
   )
 
   const handleDragStart = (event: React.DragEvent, taskId: string) => {
@@ -70,17 +87,8 @@ export function WeekBoard({ tasks, onReload }: WeekBoardProps) {
     }
   }
 
-  const dropOnDay = (event: React.DragEvent, day: Dayjs) => {
+  const dropOnCell = (event: React.DragEvent, day: Dayjs, hour: number) => {
     event.preventDefault()
-    setDragOverKey(null)
-    const id = event.dataTransfer.getData('text/plain')
-    if (!id) return
-    void moveTask(id, day.hour(9).minute(0))
-  }
-
-  const dropOnHour = (event: React.DragEvent, day: Dayjs, hour: number) => {
-    event.preventDefault()
-    event.stopPropagation()
     setDragOverKey(null)
     const id = event.dataTransfer.getData('text/plain')
     if (!id) return
@@ -92,126 +100,175 @@ export function WeekBoard({ tasks, onReload }: WeekBoardProps) {
     event.dataTransfer.dropEffect = 'move'
   }
 
-  return (
-    <Row gutter={8}>
-      {weekDays.map((day, index) => {
-        const dayKey = day.format('YYYY-MM-DD')
-        const items = byDay.get(dayKey) ?? []
-        const isToday = day.isSame(dayjs(), 'day')
-        const isDragOverDay = dragOverKey === dayKey
-        return (
-          <Col span={3} key={dayKey} style={{ minWidth: 118 }}>
-            <Card
-              size="small"
-              title={`${dayNames[index]} ${day.format('DD/MM')}`}
-              styles={{
-                header: {
-                  background: isToday ? '#EFEBFF' : undefined,
-                  color: isToday ? '#4B3FBF' : undefined,
-                },
-                body: { minHeight: 96, padding: '10px 12px' },
-              }}
-              onDragOver={allowDrop}
-              onDrop={(event) => dropOnDay(event, day)}
-              onDragEnter={() => setDragOverKey(dayKey)}
-              onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-                  setDragOverKey(null)
-                }
-              }}
-              style={
-                isDragOverDay
-                  ? { borderColor: '#6C5CE7', boxShadow: '0 0 0 2px rgba(108, 92, 231, 0.2)' }
-                  : undefined
-              }
-            >
-              <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                {items.length === 0 && (
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    Trống
-                  </Typography.Text>
-                )}
-                {items.map((task) => (
-                  <div
-                    key={task.id}
-                    draggable
-                    onDragStart={(event) => handleDragStart(event, task.id)}
-                    style={{
-                      borderLeft: '3px solid #6C5CE7',
-                      paddingLeft: 8,
-                      cursor: 'grab',
-                    }}
-                  >
-                    <Typography.Text style={{ fontSize: 12, color: '#4B3FBF' }} strong>
-                      {dayjs(task.scheduledStart).format('HH:mm')}–
-                      {dayjs(task.scheduledEnd).format('HH:mm')}
-                    </Typography.Text>
-                    <div>
-                      <Typography.Text style={{ fontSize: 13 }}>{task.title}</Typography.Text>
-                    </div>
-                    <Tag
-                      color={TaskPriorityColor[task.priority]}
-                      style={{ marginTop: 4, fontSize: 10, lineHeight: '16px' }}
-                    >
-                      {TaskPriorityLabel[task.priority]}
-                    </Tag>
-                  </div>
-                ))}
-              </Space>
+  const renderChip = (task: TaskDto) => {
+    const start = dayjs(task.scheduledStart!)
+    const end = dayjs(task.scheduledEnd)
+    return (
+      <div
+        key={task.id}
+        draggable
+        onDragStart={(event) => handleDragStart(event, task.id)}
+        onClick={(event) => event.stopPropagation()}
+        title={`${task.title} — ${start.format('HH:mm')}–${end.format('HH:mm')} (${TaskPriorityLabel[task.priority]})`}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          background: '#F4F2FF',
+          borderLeft: `3px solid ${PRIORITY_HEX[task.priority] ?? '#8c8c8c'}`,
+          borderRadius: 4,
+          padding: '2px 6px',
+          fontSize: 11,
+          lineHeight: '16px',
+          color: '#3F3670',
+          cursor: 'grab',
+          overflow: 'hidden',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <span style={{ fontWeight: 600, color: '#6C5CE7', flexShrink: 0 }}>
+          {start.format('HH:mm')}
+        </span>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{task.title}</span>
+      </div>
+    )
+  }
 
-              <div
-                style={{
-                  marginTop: 10,
-                  paddingTop: 6,
-                  borderTop: '1px dashed var(--pw-border)',
-                }}
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'stretch' }}>
+        <div style={{ width: 52, flexShrink: 0 }} />
+        {weekDays.map((day) => {
+          const isToday = day.isSame(dayjs(), 'day')
+          return (
+            <div
+              key={day.format('YYYY-MM-DD')}
+              style={{
+                flex: '1 1 0',
+                minWidth: 104,
+                textAlign: 'center',
+                padding: '6px 4px',
+                borderRadius: 6,
+                background: isToday ? '#EFEBFF' : undefined,
+              }}
+            >
+              <Typography.Text
+                strong
+                style={{ fontSize: 12, color: isToday ? '#4B3FBF' : undefined }}
               >
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                  Kéo thả vào giờ:
-                </Typography.Text>
+                {dayNames[day.day() === 0 ? 6 : day.day() - 1]} {day.format('DD/MM')}
+              </Typography.Text>
+            </div>
+          )
+        })}
+      </div>
+
+      <div style={{ maxHeight: 520, overflowY: 'auto', marginTop: 4 }}>
+        {HOURS.map((hour) => (
+          <div key={hour} style={{ display: 'flex', alignItems: 'stretch' }}>
+            <div
+              style={{
+                width: 52,
+                flexShrink: 0,
+                fontSize: 11,
+                color: '#8C8C9E',
+                textAlign: 'right',
+                paddingRight: 8,
+                paddingTop: 4,
+              }}
+            >
+              {`${String(hour).padStart(2, '0')}:00`}
+            </div>
+            {weekDays.map((day) => {
+              const dayKey = day.format('YYYY-MM-DD')
+              const items = byCell.get(dayKey)?.get(hour) ?? []
+              const cellKey = `${dayKey}:${hour}`
+              const active = dragOverKey === cellKey
+              return (
                 <div
+                  key={cellKey}
+                  onClick={() => onPickSlot(day.hour(hour).minute(0).toISOString())}
+                  onDragOver={allowDrop}
+                  onDrop={(event) => dropOnCell(event, day, hour)}
+                  onDragEnter={() => setDragOverKey(cellKey)}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+                      setDragOverKey(null)
+                    }
+                  }}
+                  title="Bấm để tạo công việc vào giờ này, hoặc kéo thả công việc vào đây"
                   style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    flex: '1 1 0',
+                    minWidth: 104,
+                    minHeight: 42,
+                    border: '1px solid var(--pw-border)',
+                    borderTop: 'none',
+                    borderLeft: 'none',
+                    padding: '3px 4px',
+                    display: 'flex',
+                    flexDirection: 'column',
                     gap: 2,
-                    marginTop: 4,
+                    background: active ? '#EFEBFF' : undefined,
+                    boxShadow: active ? 'inset 0 0 0 2px rgba(108, 92, 231, 0.35)' : undefined,
+                    cursor: 'pointer',
                   }}
                 >
-                  {HOURS.map((hour) => {
-                    const hourKey = `${dayKey}:${hour}`
-                    const active = dragOverKey === hourKey
-                    return (
-                      <div
-                        key={hour}
-                        onDragOver={allowDrop}
-                        onDrop={(event) => dropOnHour(event, day, hour)}
-                        onDragEnter={() => setDragOverKey(hourKey)}
-                        onDragLeave={(event) => {
-                          if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-                            setDragOverKey(null)
-                          }
-                        }}
-                        style={{
-                          fontSize: 10,
-                          textAlign: 'center',
-                          padding: '1px 0',
-                          border: '1px solid var(--pw-border)',
-                          borderRadius: 4,
-                          color: active ? '#4B3FBF' : '#6B6B7B',
-                          background: active ? '#EFEBFF' : undefined,
-                          cursor: 'default',
-                        }}
-                      >
-                        {hour}h
-                      </div>
-                    )
-                  })}
+                  {items.map((task) => renderChip(task))}
                 </div>
-              </div>
-            </Card>
-          </Col>
-        )
-      })}
-    </Row>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+
+      <div
+        style={{
+          marginTop: 12,
+          padding: '10px 12px',
+          border: '1px dashed var(--pw-border)',
+          borderRadius: 8,
+        }}
+      >
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          Backlog — kéo thả vào ô giờ để xếp lịch (giữ nguyên thời lượng ước tính):
+        </Typography.Text>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 6,
+            marginTop: 6,
+            minHeight: 24,
+          }}
+        >
+          {backlog.length === 0 && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Không có công việc nào đang chờ.
+            </Typography.Text>
+          )}
+          {backlog.map((task) => (
+            <div
+              key={task.id}
+              draggable
+              onDragStart={(event) => handleDragStart(event, task.id)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                background: '#FFFFFF',
+                border: '1px solid var(--pw-border)',
+                borderLeft: `3px solid ${PRIORITY_HEX[task.priority] ?? '#8c8c8c'}`,
+                borderRadius: 6,
+                padding: '3px 10px',
+                fontSize: 12,
+                cursor: 'grab',
+              }}
+            >
+              {task.title}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }

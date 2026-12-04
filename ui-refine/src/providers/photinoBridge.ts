@@ -1,3 +1,5 @@
+import type { TransactionDto } from '../api'
+
 interface PhotinoExternal {
   sendMessage: (message: string) => void
   receiveMessage: (callback: (message: string) => void) => void
@@ -36,26 +38,53 @@ function ensureBridge(bridge: PhotinoExternal): void {
   bridgeReady = true
 
   bridge.receiveMessage((message: string) => {
-    let response: IpcResponse
+    let parsed: IpcResponse & {
+      action?: string
+      payload?: { title?: string; message?: string }
+    }
     try {
-      response = JSON.parse(message) as IpcResponse
+      parsed = JSON.parse(message) as typeof parsed
     } catch {
       return
     }
 
-    if (!response.requestId) return
-    const entry = pending.get(response.requestId)
+    if (parsed.action === 'notification.show' && parsed.payload) {
+      showDesktopNotification(
+        parsed.payload.title ?? 'Personal Workspace',
+        parsed.payload.message ?? '',
+      )
+      return
+    }
+
+    if (!parsed.requestId) return
+    const entry = pending.get(parsed.requestId)
     if (!entry) return
 
-    pending.delete(response.requestId)
+    pending.delete(parsed.requestId)
     window.clearTimeout(entry.timer)
 
-    if (response.success) {
-      entry.resolve(response.data)
+    if (parsed.success) {
+      entry.resolve(parsed.data)
     } else {
-      entry.reject(new Error(response.errors?.join('; ') ?? 'IPC thất bại.'))
+      entry.reject(new Error(parsed.errors?.join('; ') ?? 'IPC thất bại.'))
     }
   })
+}
+
+export function showDesktopNotification(title: string, body: string): void {
+  try {
+    if (typeof Notification === 'undefined') return
+    const fire = () => new Notification(title, { body })
+    if (Notification.permission === 'granted') {
+      fire()
+    } else if (Notification.permission === 'default') {
+      void Notification.requestPermission().then((permission) => {
+        if (permission === 'granted') fire()
+      })
+    }
+  } catch {
+    // Môi trường không hỗ trợ Notification.
+  }
 }
 
 function at(dayOffset: number, hour: number, minute: number): string {
@@ -80,14 +109,14 @@ const mockCategories = [
   { id: 'c3', name: 'Lương', type: 1, monthlyLimit: null, colorHex: '#12B76A' },
 ]
 
-const mockTransactions = [
-  { id: 'tr1', walletId: 'w2', categoryId: 'c3', amount: 18_000_000, type: 1, transactionDate: at(-6, 9, 0), note: 'Lương tháng', walletName: 'Vietcombank', categoryName: 'Lương', categoryColorHex: '#12B76A', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
-  { id: 'tr2', walletId: 'w1', categoryId: 'c1', amount: 85_000, type: 2, transactionDate: at(-4, 12, 15), note: 'Cơm trưa', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
-  { id: 'tr3', walletId: 'w2', categoryId: 'c1', amount: 1_250_000, type: 2, transactionDate: at(-3, 19, 30), note: 'Đi siêu thị', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
-  { id: 'tr4', walletId: 'w2', categoryId: 'c2', amount: 890_000, type: 2, transactionDate: at(-2, 20, 0), note: 'Sách chuyên ngành', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7', attachmentDocId: 'd1', documentTitle: 'Hợp đồng thực tập', isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
-  { id: 'tr5', walletId: 'w1', categoryId: 'c1', amount: 65_000, type: 2, transactionDate: at(-1, 8, 30), note: 'Cà phê sáng', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
-  { id: 'tr6', walletId: 'w2', categoryId: 'c2', amount: 720_000, type: 2, transactionDate: at(0, 10, 0), note: 'Khóa học IoT', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null },
-  { id: 'tr7', walletId: 'w2', categoryId: 'c1', amount: 3_500_000, type: 2, transactionDate: at(-20, 9, 0), note: 'Tiền nhà', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: true, recurrenceUnit: 'monthly', recurrenceInterval: 1, nextDueDate: at(3, 9, 0) },
+const mockTransactions: TransactionDto[] = [
+  { id: 'tr1', walletId: 'w2', categoryId: 'c3', amount: 18_000_000, type: 1, transactionDate: at(-6, 9, 0), note: 'Lương tháng', walletName: 'Vietcombank', categoryName: 'Lương', categoryColorHex: '#12B76A', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
+  { id: 'tr2', walletId: 'w1', categoryId: 'c1', amount: 85_000, type: 2, transactionDate: at(-4, 12, 15), note: 'Cơm trưa', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
+  { id: 'tr3', walletId: 'w2', categoryId: 'c1', amount: 1_250_000, type: 2, transactionDate: at(-3, 19, 30), note: 'Đi siêu thị', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
+  { id: 'tr4', walletId: 'w2', categoryId: 'c2', amount: 890_000, type: 2, transactionDate: at(-2, 20, 0), note: 'Sách chuyên ngành', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7', attachmentDocId: 'd1', documentTitle: 'Hợp đồng thực tập', isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
+  { id: 'tr5', walletId: 'w1', categoryId: 'c1', amount: 65_000, type: 2, transactionDate: at(-1, 8, 30), note: 'Cà phê sáng', walletName: 'Tiền mặt', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
+  { id: 'tr6', walletId: 'w2', categoryId: 'c2', amount: 720_000, type: 2, transactionDate: at(0, 10, 0), note: 'Khóa học IoT', walletName: 'Vietcombank', categoryName: 'Học tập', categoryColorHex: '#6C5CE7', attachmentDocId: null, documentTitle: null, isRecurring: false, recurrenceUnit: null, recurrenceInterval: null, nextDueDate: null, isAdjustment: false },
+  { id: 'tr7', walletId: 'w2', categoryId: 'c1', amount: 3_500_000, type: 2, transactionDate: at(-20, 9, 0), note: 'Tiền nhà', walletName: 'Vietcombank', categoryName: 'Ăn uống', categoryColorHex: '#F04438', attachmentDocId: null, documentTitle: null, isRecurring: true, recurrenceUnit: 'monthly', recurrenceInterval: 1, nextDueDate: at(3, 9, 0), isAdjustment: false },
 ]
 
 const mockVault = [
@@ -106,6 +135,13 @@ const mockTasks = [
 const mockGoals = [
   { id: 'g1', name: 'Mua laptop mới', targetAmount: 25_000_000, currentAmount: 14_500_000, deadline: at(45, 23, 59), createdAt: daysAgo(20) },
   { id: 'g2', name: 'Quỹ khẩn cấp', targetAmount: 10_000_000, currentAmount: 4_000_000, deadline: null, createdAt: daysAgo(10) },
+]
+
+let mockLockedMonth: string | null = null
+
+const mockTemplates = [
+  { id: 'tp1', name: 'Tiền nhà', type: 2, walletId: 'w2', walletName: 'Vietcombank', categoryId: 'c1', categoryName: 'Ăn uống', amount: 3_500_000, note: 'Chuyển khoản chủ nhà', dayOfMonth: 5 },
+  { id: 'tp2', name: 'Lương tháng', type: 1, walletId: 'w2', walletName: 'Vietcombank', categoryId: 'c3', categoryName: 'Lương', amount: 18_000_000, note: null, dayOfMonth: 1 },
 ]
 
 function mockResponse(action: string, payload: unknown = {}): unknown {
@@ -143,6 +179,7 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
       type: number
       transactionDate: string
       note?: string
+      isAdjustment?: boolean
     }
     const wallet = mockWallets.find((w) => w.id === p.walletId)
     const category = mockCategories.find((c) => c.id === p.categoryId)
@@ -151,7 +188,7 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
       walletId: p.walletId,
       categoryId: p.categoryId,
       amount: p.amount,
-      type: p.type,
+      type: p.type as TransactionDto['type'],
       transactionDate: p.transactionDate,
       note: p.note ?? null,
       walletName: wallet?.name ?? '',
@@ -163,6 +200,7 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
       recurrenceUnit: null,
       recurrenceInterval: null,
       nextDueDate: null,
+      isAdjustment: p.isAdjustment ?? false,
     }
     mockTransactions.unshift(tx)
     if (wallet) wallet.balance += p.type === 1 ? p.amount : -p.amount
@@ -214,6 +252,48 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
   }
   if (action === 'vault.search') return []
   if (action === 'vault.export') return { fileName: 'mock.txt', contentBase64: '' }
+
+  if (action === 'templates.list') return [...mockTemplates]
+  if (action === 'templates.create') {
+    const p = payload as { name: string }
+    mockTemplates.push({
+      id: 'tp-' + Date.now(),
+      name: p.name,
+      type: 2,
+      walletId: 'w1',
+      walletName: 'Tiền mặt',
+      categoryId: 'c1',
+      categoryName: 'Ăn uống',
+      amount: 100_000,
+      note: null,
+      dayOfMonth: 5,
+    })
+    return mockTemplates[mockTemplates.length - 1].id
+  }
+  if (action === 'templates.delete') {
+    const p = payload as { id: string }
+    const index = mockTemplates.findIndex((t) => t.id === p.id)
+    if (index >= 0) mockTemplates.splice(index, 1)
+    return null
+  }
+  if (action === 'templates.apply') {
+    return { id: 'tr-tpl-' + Date.now(), walletBalance: 12_500_000, budgetStatus: null }
+  }
+  if (action === 'ledger.lockstate') {
+    let lockedUntil: string | null = null
+    if (mockLockedMonth) {
+      const [year, month] = mockLockedMonth.split('-').map(Number)
+      const end = new Date(year, month, 1)
+      end.setMilliseconds(-1)
+      lockedUntil = end.toISOString()
+    }
+    return { lockedMonth: mockLockedMonth, lockedUntil }
+  }
+  if (action === 'ledger.setlock') {
+    mockLockedMonth = (payload as { lockedMonth?: string | null }).lockedMonth ?? null
+    return mockLockedMonth
+  }
+
   if (action.endsWith('.list')) return []
   return { id: crypto.randomUUID() }
 }

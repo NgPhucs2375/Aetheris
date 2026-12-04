@@ -17,6 +17,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<ScheduleTask> ScheduleTasks => Set<ScheduleTask>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<Goal> Goals => Set<Goal>();
+    public DbSet<LedgerTemplate> LedgerTemplates => Set<LedgerTemplate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

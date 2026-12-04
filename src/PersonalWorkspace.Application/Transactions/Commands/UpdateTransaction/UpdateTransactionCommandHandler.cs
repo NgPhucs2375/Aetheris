@@ -1,4 +1,5 @@
 using MediatR;
+using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Application.Transactions.Commands.CreateTransaction;
 using PersonalWorkspace.Domain.Enums;
@@ -40,6 +41,14 @@ public sealed class UpdateTransactionCommandHandler : IRequestHandler<UpdateTran
             throw new DomainException("Tài liệu đính kèm không tồn tại.");
         }
 
+        var transactionDate = request.TransactionDate ?? transaction.TransactionDate;
+        var lockedThrough = await WorkspaceSettings.GetLedgerLockedUntilAsync(_context, cancellationToken);
+        if (lockedThrough is not null && transactionDate <= lockedThrough && !request.IsAdjustment)
+        {
+            throw new DomainException(
+                "Tháng này đã chốt sổ. Đánh dấu \"Bút toán điều chỉnh\" để sửa giao dịch.");
+        }
+
         Revert(oldWallet, transaction.Amount, transaction.Type);
         var projectedBalance = newWallet.Balance
                                + (request.Type == TransactionType.Income ? request.Amount : -request.Amount);
@@ -55,9 +64,10 @@ public sealed class UpdateTransactionCommandHandler : IRequestHandler<UpdateTran
         transaction.CategoryId = request.CategoryId;
         transaction.Amount = request.Amount;
         transaction.Type = request.Type;
-        transaction.TransactionDate = request.TransactionDate ?? transaction.TransactionDate;
+        transaction.TransactionDate = transactionDate;
         transaction.Note = request.Note;
         transaction.AttachmentDocId = request.AttachmentDocId;
+        transaction.IsAdjustment = transaction.IsAdjustment || request.IsAdjustment;
         transaction.IsRecurring = request.IsRecurring;
         transaction.RecurrenceUnit = request.IsRecurring ? request.RecurrenceUnit : null;
         transaction.RecurrenceInterval = request.IsRecurring ? request.RecurrenceInterval ?? 1 : null;
@@ -96,6 +106,12 @@ public sealed class DeleteTransactionCommandHandler : IRequestHandler<DeleteTran
     {
         var transaction = await _context.Transactions.FindAsync([request.Id], cancellationToken)
                           ?? throw new DomainException("Giao dịch không tồn tại.");
+
+        var lockedThrough = await WorkspaceSettings.GetLedgerLockedUntilAsync(_context, cancellationToken);
+        if (lockedThrough is not null && transaction.TransactionDate <= lockedThrough)
+        {
+            throw new DomainException("Giao dịch thuộc tháng đã chốt sổ, không thể xóa.");
+        }
 
         var wallet = await _context.Wallets.FindAsync([transaction.WalletId], cancellationToken)
                      ?? throw new DomainException("Ví không tồn tại.");

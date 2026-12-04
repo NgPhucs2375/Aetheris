@@ -53,6 +53,7 @@ export function SchedulePage() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TaskDto | null>(null)
   const [presetDueDate, setPresetDueDate] = useState<string | null>(null)
+  const [presetScheduleStart, setPresetScheduleStart] = useState<string | null>(null)
 
   const [preview, setPreview] = useState<SchedulePreviewDto | null>(null)
   const [previewing, setPreviewing] = useState(false)
@@ -118,15 +119,17 @@ export function SchedulePage() {
       .finally(() => setPreviewing(false))
   }
 
-  const openCreate = (dueDate: string | null = null) => {
+  const openCreate = (dueDate: string | null = null, scheduleStart: string | null = null) => {
     setEditing(null)
     setPresetDueDate(dueDate)
+    setPresetScheduleStart(scheduleStart)
     setFormOpen(true)
   }
 
   const closeForm = () => {
     setFormOpen(false)
     setPresetDueDate(null)
+    setPresetScheduleStart(null)
   }
 
   const columns: TableColumnsType<TaskDto> = [
@@ -196,6 +199,7 @@ export function SchedulePage() {
               onClick={() => {
                 setEditing(record)
                 setPresetDueDate(null)
+                setPresetScheduleStart(null)
                 setFormOpen(true)
               }}
             />
@@ -321,7 +325,7 @@ export function SchedulePage() {
 
       {view === 'Tuần' && (
         <Card title="Lịch tuần này">
-          <WeekBoard tasks={tasks} onReload={load} />
+          <WeekBoard tasks={tasks} onReload={load} onPickSlot={(iso) => openCreate(null, iso)} />
         </Card>
       )}
 
@@ -336,6 +340,7 @@ export function SchedulePage() {
         editing={editing}
         tasks={tasks}
         presetDueDate={presetDueDate}
+        presetScheduleStart={presetScheduleStart}
         onClose={closeForm}
         onSaved={load}
       />

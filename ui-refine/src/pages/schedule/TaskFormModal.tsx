@@ -18,6 +18,7 @@ interface TaskFormModalProps {
   editing: TaskDto | null
   tasks: TaskDto[]
   presetDueDate?: string | null
+  presetScheduleStart?: string | null
   onClose: () => void
   onSaved: () => void
 }
@@ -32,6 +33,8 @@ interface TaskFormValues {
   parentId?: string
   documentId?: string
   remindMinutesBefore?: number | null
+  scheduledStart?: Dayjs
+  scheduledEnd?: Dayjs
 }
 
 export function TaskFormModal({
@@ -39,6 +42,7 @@ export function TaskFormModal({
   editing,
   tasks,
   presetDueDate,
+  presetScheduleStart,
   onClose,
   onSaved,
 }: TaskFormModalProps) {
@@ -68,15 +72,18 @@ export function TaskFormModal({
         parentId: editing.parentId ?? undefined,
         documentId: editing.documentId ?? undefined,
         remindMinutesBefore: editing.remindMinutesBefore ?? undefined,
+        scheduledStart: editing.scheduledStart ? dayjs(editing.scheduledStart) : undefined,
+        scheduledEnd: editing.scheduledEnd ? dayjs(editing.scheduledEnd) : undefined,
       })
     } else {
       form.setFieldsValue({
         priority: 2,
         estimatedMinutes: 30,
         dueDate: presetDueDate ? dayjs(presetDueDate).hour(9).minute(0) : undefined,
+        scheduledStart: presetScheduleStart ? dayjs(presetScheduleStart) : undefined,
       })
     }
-  }, [open, editing, form, presetDueDate])
+  }, [open, editing, form, presetDueDate, presetScheduleStart])
 
   const excludedParentIds = useMemo(() => {
     if (!editing) return new Set<string>()
@@ -116,6 +123,15 @@ export function TaskFormModal({
     return options
   }, [docs, editing])
 
+  const onPickStart = (value: Dayjs | null) => {
+    if (!value) return
+    const end = form.getFieldValue('scheduledEnd') as Dayjs | undefined
+    if (!end) {
+      const minutes = (form.getFieldValue('estimatedMinutes') as number | undefined) ?? 30
+      form.setFieldsValue({ scheduledEnd: value.add(minutes, 'minute') })
+    }
+  }
+
   const submit = async () => {
     const values = await form.validateFields()
     const payload = {
@@ -128,19 +144,20 @@ export function TaskFormModal({
       parentId: values.parentId || undefined,
       documentId: values.documentId || undefined,
       remindMinutesBefore: values.remindMinutesBefore ?? undefined,
+      scheduledStart: values.scheduledStart?.toISOString(),
+      scheduledEnd: values.scheduledEnd?.toISOString(),
     }
     try {
       if (editing) {
-        await api.updateTask({
-          ...payload,
-          id: editing.id,
-          scheduledStart: editing.scheduledStart ?? undefined,
-          scheduledEnd: editing.scheduledEnd ?? undefined,
-        })
+        await api.updateTask({ ...payload, id: editing.id })
         message.success('Đã cập nhật công việc.')
       } else {
         await api.createTask(payload)
-        message.success('Đã thêm công việc vào Backlog.')
+        message.success(
+          values.scheduledStart
+            ? 'Đã thêm công việc và xếp vào lịch.'
+            : 'Đã thêm công việc vào Backlog.',
+        )
       }
       onClose()
       onSaved()
@@ -155,9 +172,10 @@ export function TaskFormModal({
       open={open}
       onCancel={onClose}
       onOk={() => submit()}
-      okText={editing ? 'Lưu' : 'Thêm vào Backlog'}
+      okText={editing ? 'Lưu' : 'Thêm công việc'}
       cancelText="Hủy"
       forceRender
+      width={640}
     >
       <Form form={form} layout="vertical">
         <Form.Item name="title" label="Tiêu đề" rules={[{ required: true, message: 'Nhập tiêu đề.' }]}>
@@ -189,6 +207,52 @@ export function TaskFormModal({
         </Row>
         <Form.Item name="dueDate" label="Hạn chót">
           <DatePicker showTime style={{ width: '100%' }} format="DD/MM/YYYY HH:mm" />
+        </Form.Item>
+        <Form.Item
+          label="Xếp lịch (bắt đầu — kết thúc)"
+          tooltip="Điền để xếp công việc thẳng vào lịch Tuần/Tháng; bỏ trống để giữ ở Backlog"
+          style={{ marginBottom: 0 }}
+        >
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item name="scheduledStart" noStyle>
+                <DatePicker
+                  showTime
+                  style={{ width: '100%' }}
+                  format="DD/MM/YYYY HH:mm"
+                  placeholder="Bắt đầu"
+                  onChange={onPickStart}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="scheduledEnd"
+                noStyle
+                dependencies={['scheduledStart']}
+                rules={[
+                  ({ getFieldValue }) => ({
+                    validator(_, value) {
+                      if (getFieldValue('scheduledStart') && !value) {
+                        return Promise.reject(new Error('Chọn giờ kết thúc.'))
+                      }
+                      if (value && getFieldValue('scheduledStart') && value.isBefore(getFieldValue('scheduledStart'))) {
+                        return Promise.reject(new Error('Giờ kết thúc phải sau giờ bắt đầu.'))
+                      }
+                      return Promise.resolve()
+                    },
+                  }),
+                ]}
+              >
+                <DatePicker
+                  showTime
+                  style={{ width: '100%' }}
+                  format="DD/MM/YYYY HH:mm"
+                  placeholder="Kết thúc"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
         </Form.Item>
         <Row gutter={12}>
           <Col span={16}>

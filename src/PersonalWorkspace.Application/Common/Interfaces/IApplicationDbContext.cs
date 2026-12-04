@@ -12,6 +12,7 @@ public interface IApplicationDbContext
     DbSet<ScheduleTask> ScheduleTasks { get; }
     DbSet<SystemSetting> SystemSettings { get; }
     DbSet<Goal> Goals { get; }
+    DbSet<LedgerTemplate> LedgerTemplates { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

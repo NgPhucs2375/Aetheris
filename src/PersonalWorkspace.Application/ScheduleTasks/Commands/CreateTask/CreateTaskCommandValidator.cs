@@ -14,5 +14,13 @@ public sealed class CreateTaskCommandValidator : AbstractValidator<CreateTaskCom
         RuleFor(command => command.RemindMinutesBefore)
             .InclusiveBetween(1, 7 * 24 * 60)
             .When(command => command.RemindMinutesBefore is not null);
+        RuleFor(command => command.ScheduledEnd)
+            .NotNull()
+            .When(command => command.ScheduledStart is not null)
+            .WithMessage("Chọn giờ kết thúc khi xếp lịch.");
+        RuleFor(command => command.ScheduledEnd)
+            .GreaterThan(command => command.ScheduledStart)
+            .When(command => command.ScheduledStart is not null && command.ScheduledEnd is not null)
+            .WithMessage("Giờ kết thúc phải sau giờ bắt đầu.");
     }
 }

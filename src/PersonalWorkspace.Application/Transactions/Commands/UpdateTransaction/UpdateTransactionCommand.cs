@@ -15,6 +15,7 @@ public sealed record UpdateTransactionCommand(
     bool IsRecurring = false,
     string? RecurrenceUnit = null,
     int? RecurrenceInterval = null,
-    DateTime? NextDueDate = null) : IRequest<Unit>;
+    DateTime? NextDueDate = null,
+    bool IsAdjustment = false) : IRequest<Unit>;
 
 public sealed record DeleteTransactionCommand(Guid Id) : IRequest<Unit>;

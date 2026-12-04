@@ -14,6 +14,7 @@ public sealed record CreateTransactionCommand(
     bool IsRecurring = false,
     string? RecurrenceUnit = null,
     int? RecurrenceInterval = null,
-    DateTime? NextDueDate = null) : IRequest<CreateTransactionResult>;
+    DateTime? NextDueDate = null,
+    bool IsAdjustment = false) : IRequest<CreateTransactionResult>;
 
 public sealed record CreateTransactionResult(Guid Id, decimal WalletBalance, BudgetState? BudgetStatus);

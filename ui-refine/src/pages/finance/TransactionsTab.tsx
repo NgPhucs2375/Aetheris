@@ -10,6 +10,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
@@ -44,6 +45,7 @@ interface TransactionsTabProps {
   categories: CategoryDto[]
   transactions: TransactionDto[]
   loading: boolean
+  lockedMonth: string | null
   onRefresh: () => Promise<void>
 }
 
@@ -52,6 +54,7 @@ export function TransactionsTab({
   categories,
   transactions,
   loading,
+  lockedMonth,
   onRefresh,
 }: TransactionsTabProps) {
   const { message } = AntApp.useApp()
@@ -118,7 +121,20 @@ export function TransactionsTab({
       ),
     },
     { title: 'Ví', dataIndex: 'walletName', width: 120 },
-    { title: 'Ghi chú', dataIndex: 'note', ellipsis: true },
+    {
+      title: 'Ghi chú',
+      dataIndex: 'note',
+      ellipsis: true,
+      render: (_: unknown, record) =>
+        record.isAdjustment ? (
+          <Space size={6}>
+            <Tag color="orange">Bút toán điều chỉnh</Tag>
+            {record.note ?? ''}
+          </Space>
+        ) : (
+          (record.note ?? '')
+        ),
+    },
     {
       title: 'Định kỳ',
       dataIndex: 'isRecurring',
@@ -169,29 +185,39 @@ export function TransactionsTab({
       title: '',
       key: 'actions',
       width: 84,
-      render: (_: unknown, record) => (
-        <Space size={2}>
-          <Button
-            type="text"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => {
-              setEditing(record)
-              setOpen(true)
-            }}
-          />
-          <Popconfirm
-            title="Xóa giao dịch?"
-            description="Số dư ví sẽ được hoàn lại tương ứng."
-            okText="Xóa"
-            cancelText="Hủy"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => remove(record.id)}
-          >
-            <Button type="text" size="small" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_: unknown, record) => {
+        const rowLocked =
+          lockedMonth != null && dayjs(record.transactionDate).format('YYYY-MM') === lockedMonth
+        return (
+          <Space size={2}>
+            <Button
+              type="text"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => {
+                setEditing(record)
+                setOpen(true)
+              }}
+            />
+            {rowLocked ? (
+              <Tooltip title={`Tháng ${lockedMonth} đã chốt sổ — không thể xóa.`}>
+                <Button type="text" size="small" danger icon={<DeleteOutlined />} disabled />
+              </Tooltip>
+            ) : (
+              <Popconfirm
+                title="Xóa giao dịch?"
+                description="Số dư ví sẽ được hoàn lại tương ứng."
+                okText="Xóa"
+                cancelText="Hủy"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => remove(record.id)}
+              >
+                <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+              </Popconfirm>
+            )}
+          </Space>
+        )
+      },
     },
   ]
 
@@ -276,6 +302,7 @@ export function TransactionsTab({
         wallets={wallets}
         categories={categories}
         transactions={transactions}
+        lockedMonth={lockedMonth}
         onCancel={() => setOpen(false)}
         onSubmitted={onRefresh}
       />

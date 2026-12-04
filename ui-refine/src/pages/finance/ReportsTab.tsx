@@ -23,6 +23,7 @@ import {
 } from '../../api'
 import { CashFlowChart } from './CashFlowChart'
 import { exportTransactionsCsv, importTransactionsCsv } from './CsvImportExport'
+import { LedgerLockCard } from './LedgerLockCard'
 
 const DONUT_SIZE = 170
 const DONUT_RADIUS = 62
@@ -140,6 +141,8 @@ export function ReportsTab({ transactions, categories, month, onRefresh }: Repor
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <LedgerLockCard onChanged={onRefresh} />
+
       <Card size="small">
         <Space wrap size={12}>
           <Typography.Text type="secondary">

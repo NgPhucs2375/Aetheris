@@ -41,7 +41,7 @@ export function MonthCalendarView({ tasks, onPickDate }: MonthCalendarViewProps)
     const shown = items.slice(0, 2)
     const extra = items.length - shown.length
     return (
-      <div style={{ marginTop: 2 }}>
+      <div style={{ marginTop: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {shown.map((task) => (
           <div
             key={task.id}
@@ -51,7 +51,11 @@ export function MonthCalendarView({ tasks, onPickDate }: MonthCalendarViewProps)
               gap: 4,
               overflow: 'hidden',
               whiteSpace: 'nowrap',
+              background: '#F4F2FF',
+              borderRadius: 4,
+              padding: '1px 5px',
             }}
+            title={`${task.title}${task.scheduledStart ? ` — ${dayjs(task.scheduledStart).format('HH:mm')}` : ''}`}
           >
             <span
               style={{
@@ -62,6 +66,11 @@ export function MonthCalendarView({ tasks, onPickDate }: MonthCalendarViewProps)
                 background: DOT_COLORS[TaskPriorityColor[task.priority]] ?? '#8c8c8c',
               }}
             />
+            {task.scheduledStart && (
+              <span style={{ fontSize: 10, color: '#6C5CE7', fontWeight: 600, flexShrink: 0 }}>
+                {dayjs(task.scheduledStart).format('HH:mm')}
+              </span>
+            )}
             <Typography.Text style={{ fontSize: 11 }} ellipsis>
               {task.title}
             </Typography.Text>

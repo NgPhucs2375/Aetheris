@@ -41,7 +41,9 @@ public sealed class CreateTaskCommandHandler : IRequestHandler<CreateTaskCommand
             Tags = NormalizeTags(request.Tags),
             ParentId = request.ParentId,
             DocumentId = request.DocumentId,
-            RemindMinutesBefore = request.RemindMinutesBefore
+            RemindMinutesBefore = request.RemindMinutesBefore,
+            ScheduledStart = request.ScheduledStart,
+            ScheduledEnd = request.ScheduledEnd
         };
 
         _context.ScheduleTasks.Add(task);

@@ -47,7 +47,8 @@ public sealed class GetTransactionsQueryHandler
                 transaction.IsRecurring,
                 transaction.RecurrenceUnit,
                 transaction.RecurrenceInterval,
-                transaction.NextDueDate))
+                transaction.NextDueDate,
+                transaction.IsAdjustment))
             .ToListAsync(cancellationToken);
     }
 }

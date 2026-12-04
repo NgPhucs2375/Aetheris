@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Domain.Entities;
 using PersonalWorkspace.Domain.Enums;
@@ -52,6 +53,13 @@ public sealed class CreateTransactionCommandHandler
 
         var transactionDate = request.TransactionDate ?? DateTime.Now;
 
+        var lockedThrough = await WorkspaceSettings.GetLedgerLockedUntilAsync(_context, cancellationToken);
+        if (lockedThrough is not null && transactionDate <= lockedThrough && !request.IsAdjustment)
+        {
+            throw new DomainException(
+                "Tháng này đã chốt sổ. Đánh dấu \"Bút toán điều chỉnh\" để ghi giao dịch.");
+        }
+
         var nextDueDate = request.NextDueDate;
         if (request.IsRecurring && nextDueDate is null)
         {
@@ -72,7 +80,8 @@ public sealed class CreateTransactionCommandHandler
             IsRecurring = request.IsRecurring,
             RecurrenceUnit = request.IsRecurring ? request.RecurrenceUnit : null,
             RecurrenceInterval = request.IsRecurring ? request.RecurrenceInterval ?? 1 : null,
-            NextDueDate = nextDueDate
+            NextDueDate = nextDueDate,
+            IsAdjustment = request.IsAdjustment
         };
 
         _context.Transactions.Add(transaction);

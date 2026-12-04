@@ -18,4 +18,5 @@ public sealed record TransactionDto(
     bool IsRecurring,
     string? RecurrenceUnit,
     int? RecurrenceInterval,
-    DateTime? NextDueDate);
+    DateTime? NextDueDate,
+    bool IsAdjustment);

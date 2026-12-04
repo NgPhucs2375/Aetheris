@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Alert,
   App as AntApp,
+  Checkbox,
   Col,
   DatePicker,
   Form,
@@ -43,6 +44,7 @@ interface TransactionFormModalProps {
   wallets: WalletDto[]
   categories: CategoryDto[]
   transactions: TransactionDto[]
+  lockedMonth: string | null
   onCancel: () => void
   onSubmitted: () => Promise<void>
 }
@@ -60,6 +62,7 @@ interface TransactionFormValues {
   recurrenceUnit?: RecurrenceUnit
   recurrenceInterval?: number
   nextDueDate?: Dayjs
+  isAdjustment?: boolean
 }
 
 export function TransactionFormModal({
@@ -68,6 +71,7 @@ export function TransactionFormModal({
   wallets,
   categories,
   transactions,
+  lockedMonth,
   onCancel,
   onSubmitted,
 }: TransactionFormModalProps) {
@@ -99,6 +103,7 @@ export function TransactionFormModal({
         recurrenceUnit: (editing.recurrenceUnit as RecurrenceUnit) ?? undefined,
         recurrenceInterval: editing.recurrenceInterval ?? 1,
         nextDueDate: editing.nextDueDate ? dayjs(editing.nextDueDate) : undefined,
+        isAdjustment: editing.isAdjustment,
       })
     } else {
       form.setFieldsValue({
@@ -112,6 +117,8 @@ export function TransactionFormModal({
 
   const watched = Form.useWatch([], form) as TransactionFormValues | undefined
   const selectedCategory = categories.find((category) => category.id === watched?.categoryId)
+  const dateInLockedMonth =
+    lockedMonth != null && (watched?.date ?? dayjs()).format('YYYY-MM') === lockedMonth
 
   let projection: { spent: number; projected: number; limit: number; exceeded: boolean } | null = null
   if (selectedCategory?.monthlyLimit && selectedCategory.monthlyLimit > 0) {
@@ -156,6 +163,7 @@ export function TransactionFormModal({
       recurrenceUnit: recurring ? values.recurrenceUnit : undefined,
       recurrenceInterval: recurring ? values.recurrenceInterval ?? 1 : undefined,
       nextDueDate: recurring && values.nextDueDate ? values.nextDueDate.toISOString() : undefined,
+      isAdjustment: values.isAdjustment === true,
     }
 
     try {
@@ -323,6 +331,19 @@ export function TransactionFormModal({
               </Form.Item>
             </Col>
           </Row>
+        )}
+
+        {dateInLockedMonth && (
+          <>
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={`Tháng ${lockedMonth} đã chốt sổ. Bật "Bút toán điều chỉnh" để ghi — giao dịch sẽ được đánh dấu riêng phục vụ đối chiếu.`}
+            />
+            <Form.Item name="isAdjustment" valuePropName="checked" style={{ marginBottom: 12 }}>
+              <Checkbox>Bút toán điều chỉnh (ghi vào tháng đã chốt sổ)</Checkbox>            </Form.Item>
+          </>
         )}
 
         {projection && (

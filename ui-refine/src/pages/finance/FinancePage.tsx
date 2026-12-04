@@ -12,6 +12,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { WalletsCard } from './WalletsCard'
 import { CategoriesCard } from './CategoriesCard'
 import { QuickEntryRow } from './QuickEntryRow'
+import { TemplatesCard } from './TemplatesCard'
 import { TransactionsTab } from './TransactionsTab'
 import { ReportsTab } from './ReportsTab'
 import { GoalsCard } from './GoalsCard'
@@ -24,19 +25,22 @@ export function FinancePage() {
   const [transactions, setTransactions] = useState<TransactionDto[]>([])
   const [month, setMonth] = useState<Dayjs>(() => dayjs())
   const [loading, setLoading] = useState(true)
+  const [lockedMonth, setLockedMonth] = useState<string | null>(null)
 
   const fail = (reason: unknown) =>
     message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
 
   const loadAll = async (selectedMonth: Dayjs) => {
-    const [walletList, categoryList, transactionList] = await Promise.all([
+    const [walletList, categoryList, transactionList, lockState] = await Promise.all([
       api.wallets(),
       api.categories(),
       api.transactions(selectedMonth.year(), selectedMonth.month() + 1),
+      api.ledgerLockState(),
     ])
     setWallets(walletList)
     setCategories(categoryList)
     setTransactions(transactionList)
+    setLockedMonth(lockState.lockedMonth)
     setLoading(false)
   }
 
@@ -159,12 +163,19 @@ export function FinancePage() {
                     />
                   </Col>
                 </Row>
-                <QuickEntryRow wallets={wallets} categories={categories} onRefresh={refresh} />
+                <QuickEntryRow
+                  wallets={wallets}
+                  categories={categories}
+                  lockedMonth={lockedMonth}
+                  onRefresh={refresh}
+                />
+                <TemplatesCard wallets={wallets} categories={categories} onRefresh={refresh} />
                 <TransactionsTab
                   wallets={wallets}
                   categories={categories}
                   transactions={transactions}
                   loading={loading}
+                  lockedMonth={lockedMonth}
                   onRefresh={refresh}
                 />
                 <UpcomingBillsCard />

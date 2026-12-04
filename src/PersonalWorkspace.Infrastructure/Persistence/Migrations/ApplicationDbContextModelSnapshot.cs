@@ -76,6 +76,49 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                     b.ToTable("Goals", (string)null);
                 });
 
+            modelBuilder.Entity("PersonalWorkspace.Domain.Entities.LedgerTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DayOfMonth")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("WalletId");
+
+                    b.ToTable("LedgerTemplates", (string)null);
+                });
+
             modelBuilder.Entity("PersonalWorkspace.Domain.Entities.ScheduleTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -167,6 +210,9 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsAdjustment")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsRecurring")
                         .HasColumnType("INTEGER");
@@ -308,6 +354,21 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Wallets", (string)null);
+                });
+
+            modelBuilder.Entity("PersonalWorkspace.Domain.Entities.LedgerTemplate", b =>
+                {
+                    b.HasOne("PersonalWorkspace.Domain.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PersonalWorkspace.Domain.Entities.Wallet", null)
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PersonalWorkspace.Domain.Entities.ScheduleTask", b =>

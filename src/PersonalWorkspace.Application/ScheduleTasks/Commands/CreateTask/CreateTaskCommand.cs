@@ -12,4 +12,6 @@ public sealed record CreateTaskCommand(
     string? Tags = null,
     Guid? ParentId = null,
     Guid? DocumentId = null,
-    int? RemindMinutesBefore = null) : IRequest<Guid>;
+    int? RemindMinutesBefore = null,
+    DateTime? ScheduledStart = null,
+    DateTime? ScheduledEnd = null) : IRequest<Guid>;

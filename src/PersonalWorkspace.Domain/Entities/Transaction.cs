@@ -16,6 +16,7 @@ public class Transaction : BaseEntity
     public string? RecurrenceUnit { get; set; }
     public int? RecurrenceInterval { get; set; }
     public DateTime? NextDueDate { get; set; }
+    public bool IsAdjustment { get; set; }
 
     public Wallet? Wallet { get; set; }
     public Category? Category { get; set; }
