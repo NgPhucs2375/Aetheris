@@ -11,6 +11,7 @@ public interface IApplicationDbContext
     DbSet<VaultDocument> VaultDocuments { get; }
     DbSet<ScheduleTask> ScheduleTasks { get; }
     DbSet<SystemSetting> SystemSettings { get; }
+    DbSet<Goal> Goals { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

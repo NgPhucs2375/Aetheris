@@ -9,6 +9,12 @@ public sealed record UpdateTaskCommand(
     string? Description,
     TaskPriority Priority,
     int EstimatedMinutes,
-    DateTime? DueDate) : IRequest<Unit>;
+    DateTime? DueDate,
+    string? Tags = null,
+    Guid? ParentId = null,
+    Guid? DocumentId = null,
+    int? RemindMinutesBefore = null,
+    DateTime? ScheduledStart = null,
+    DateTime? ScheduledEnd = null) : IRequest<Unit>;
 
 public sealed record DeleteTaskCommand(Guid Id) : IRequest<Unit>;

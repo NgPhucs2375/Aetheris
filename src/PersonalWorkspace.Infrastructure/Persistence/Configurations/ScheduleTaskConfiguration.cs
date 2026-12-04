@@ -17,6 +17,17 @@ public sealed class ScheduleTaskConfiguration : IEntityTypeConfiguration<Schedul
         builder.Property(task => task.Priority).IsRequired();
         builder.Property(task => task.EstimatedMinutes).IsRequired();
         builder.Property(task => task.Status).IsRequired().HasDefaultValue(TaskStatus.Backlog);
+        builder.Property(task => task.Tags).HasMaxLength(500);
+
+        builder.HasOne(task => task.Parent)
+            .WithMany(task => task.Subtasks)
+            .HasForeignKey(task => task.ParentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(task => task.Document)
+            .WithMany()
+            .HasForeignKey(task => task.DocumentId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(task => task.Status);
         builder.HasIndex(task => new { task.ScheduledStart, task.ScheduledEnd });

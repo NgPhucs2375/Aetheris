@@ -10,4 +10,7 @@ public sealed record VaultDocumentDto(
     long EncryptedSizeBytes,
     string? Tags,
     DocumentStatus Status,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string? Folder,
+    string? ContentType,
+    int Version);

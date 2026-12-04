@@ -55,6 +55,18 @@ public sealed class GetTasksQueryHandler : IRequestHandler<GetTasksQuery, IReadO
             await _context.SaveChangesAsync(cancellationToken);
         }
 
+        var documentIds = tasks
+            .Where(task => task.DocumentId is not null)
+            .Select(task => task.DocumentId!.Value)
+            .Distinct()
+            .ToList();
+
+        var documentTitles = await _context.VaultDocuments
+            .AsNoTracking()
+            .Where(document => documentIds.Contains(document.Id))
+            .Select(document => new { document.Id, document.Title })
+            .ToDictionaryAsync(document => document.Id, document => document.Title, cancellationToken);
+
         return tasks
             .Select(task => new TaskDto(
                 task.Id,
@@ -65,7 +77,14 @@ public sealed class GetTasksQueryHandler : IRequestHandler<GetTasksQuery, IReadO
                 task.ScheduledStart,
                 task.ScheduledEnd,
                 task.DueDate,
-                task.Status))
+                task.Status,
+                task.Tags,
+                task.ParentId,
+                task.DocumentId,
+                task.RemindMinutesBefore,
+                task.DocumentId is not null && documentTitles.TryGetValue(task.DocumentId.Value, out var title)
+                    ? title
+                    : null))
             .ToList();
     }
 }

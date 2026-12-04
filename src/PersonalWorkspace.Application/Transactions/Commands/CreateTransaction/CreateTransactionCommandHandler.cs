@@ -38,7 +38,20 @@ public sealed class CreateTransactionCommandHandler
             throw new DomainException("Loại giao dịch không khớp với danh mục.");
         }
 
+        if (request.AttachmentDocId is not null
+            && await _context.VaultDocuments.FindAsync([request.AttachmentDocId.Value], cancellationToken) is null)
+        {
+            throw new DomainException("Tài liệu đính kèm không tồn tại.");
+        }
+
         var transactionDate = request.TransactionDate ?? DateTime.Now;
+
+        var nextDueDate = request.NextDueDate;
+        if (request.IsRecurring && nextDueDate is null)
+        {
+            nextDueDate = Advance(transactionDate, request.RecurrenceUnit!, request.RecurrenceInterval ?? 1);
+        }
+
         wallet.Balance += request.Type == TransactionType.Income ? request.Amount : -request.Amount;
 
         var transaction = new Transaction
@@ -48,7 +61,12 @@ public sealed class CreateTransactionCommandHandler
             Amount = request.Amount,
             Type = request.Type,
             TransactionDate = transactionDate,
-            Note = request.Note
+            Note = request.Note,
+            AttachmentDocId = request.AttachmentDocId,
+            IsRecurring = request.IsRecurring,
+            RecurrenceUnit = request.IsRecurring ? request.RecurrenceUnit : null,
+            RecurrenceInterval = request.IsRecurring ? request.RecurrenceInterval ?? 1 : null,
+            NextDueDate = nextDueDate
         };
 
         _context.Transactions.Add(transaction);
@@ -76,5 +94,17 @@ public sealed class CreateTransactionCommandHandler
         }
 
         return new CreateTransactionResult(transaction.Id, wallet.Balance, budgetStatus);
+    }
+
+    internal static DateTime Advance(DateTime from, string unit, int interval)
+    {
+        return unit switch
+        {
+            "daily" => from.AddDays(interval),
+            "weekly" => from.AddDays(7 * interval),
+            "monthly" => from.AddMonths(interval),
+            "yearly" => from.AddYears(interval),
+            _ => throw new DomainException("Chu kỳ lặp không hợp lệ.")
+        };
     }
 }

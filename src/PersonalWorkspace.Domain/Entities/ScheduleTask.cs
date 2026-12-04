@@ -14,4 +14,12 @@ public class ScheduleTask : BaseEntity
     public DateTime? ScheduledEnd { get; set; }
     public DateTime? DueDate { get; set; }
     public TaskStatus Status { get; set; } = TaskStatus.Backlog;
+    public string? Tags { get; set; }
+    public Guid? ParentId { get; set; }
+    public Guid? DocumentId { get; set; }
+    public int? RemindMinutesBefore { get; set; }
+
+    public ScheduleTask? Parent { get; set; }
+    public VaultDocument? Document { get; set; }
+    public ICollection<ScheduleTask> Subtasks { get; set; } = [];
 }

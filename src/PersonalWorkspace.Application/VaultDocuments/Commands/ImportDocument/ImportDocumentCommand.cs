@@ -7,4 +7,7 @@ public sealed record ImportDocumentCommand(
     string ContentBase64,
     string Password,
     string? Title,
-    string? Tags) : IRequest<Guid>;
+    string? Tags,
+    string? Folder = null,
+    string? ContentType = null,
+    string? ExtractedText = null) : IRequest<Guid>;

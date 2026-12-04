@@ -12,4 +12,10 @@ public sealed record TransactionDto(
     string? Note,
     string WalletName,
     string CategoryName,
-    string? CategoryColorHex);
+    string? CategoryColorHex,
+    Guid? AttachmentDocId,
+    string? DocumentTitle,
+    bool IsRecurring,
+    string? RecurrenceUnit,
+    int? RecurrenceInterval,
+    DateTime? NextDueDate);

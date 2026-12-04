@@ -10,6 +10,11 @@ public sealed record UpdateTransactionCommand(
     decimal Amount,
     TransactionType Type,
     DateTime? TransactionDate,
-    string? Note) : IRequest<Unit>;
+    string? Note,
+    Guid? AttachmentDocId = null,
+    bool IsRecurring = false,
+    string? RecurrenceUnit = null,
+    int? RecurrenceInterval = null,
+    DateTime? NextDueDate = null) : IRequest<Unit>;
 
 public sealed record DeleteTransactionCommand(Guid Id) : IRequest<Unit>;

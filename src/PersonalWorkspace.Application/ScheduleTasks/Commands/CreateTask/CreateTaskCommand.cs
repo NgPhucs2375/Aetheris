@@ -8,4 +8,8 @@ public sealed record CreateTaskCommand(
     string? Description,
     TaskPriority Priority,
     int EstimatedMinutes,
-    DateTime? DueDate) : IRequest<Guid>;
+    DateTime? DueDate,
+    string? Tags = null,
+    Guid? ParentId = null,
+    Guid? DocumentId = null,
+    int? RemindMinutesBefore = null) : IRequest<Guid>;

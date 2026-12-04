@@ -1,5 +1,6 @@
 using MediatR;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.Transactions.Commands.CreateTransaction;
 using PersonalWorkspace.Domain.Enums;
 using PersonalWorkspace.Domain.Exceptions;
 
@@ -33,6 +34,12 @@ public sealed class UpdateTransactionCommandHandler : IRequestHandler<UpdateTran
             throw new DomainException("Loại giao dịch không khớp với danh mục.");
         }
 
+        if (request.AttachmentDocId is not null
+            && await _context.VaultDocuments.FindAsync([request.AttachmentDocId.Value], cancellationToken) is null)
+        {
+            throw new DomainException("Tài liệu đính kèm không tồn tại.");
+        }
+
         Revert(oldWallet, transaction.Amount, transaction.Type);
         Apply(newWallet, request.Amount, request.Type);
 
@@ -42,6 +49,16 @@ public sealed class UpdateTransactionCommandHandler : IRequestHandler<UpdateTran
         transaction.Type = request.Type;
         transaction.TransactionDate = request.TransactionDate ?? transaction.TransactionDate;
         transaction.Note = request.Note;
+        transaction.AttachmentDocId = request.AttachmentDocId;
+        transaction.IsRecurring = request.IsRecurring;
+        transaction.RecurrenceUnit = request.IsRecurring ? request.RecurrenceUnit : null;
+        transaction.RecurrenceInterval = request.IsRecurring ? request.RecurrenceInterval ?? 1 : null;
+        transaction.NextDueDate = request.IsRecurring
+            ? request.NextDueDate ?? CreateTransactionCommandHandler.Advance(
+                transaction.TransactionDate,
+                transaction.RecurrenceUnit!,
+                transaction.RecurrenceInterval!.Value)
+            : null;
 
         await _context.SaveChangesAsync(cancellationToken);
         return Unit.Value;

@@ -13,6 +13,7 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
         builder.Property(transaction => transaction.Amount).HasPrecision(18, 2);
         builder.Property(transaction => transaction.TransactionDate).IsRequired();
         builder.Property(transaction => transaction.Note).HasMaxLength(1000);
+        builder.Property(transaction => transaction.RecurrenceUnit).HasMaxLength(20);
 
         builder.HasOne(transaction => transaction.Wallet)
             .WithMany()
@@ -30,5 +31,6 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
             .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(transaction => transaction.TransactionDate);
+        builder.HasIndex(transaction => transaction.NextDueDate);
     }
 }

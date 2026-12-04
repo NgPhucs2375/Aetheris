@@ -12,4 +12,9 @@ public sealed record TaskDto(
     DateTime? ScheduledStart,
     DateTime? ScheduledEnd,
     DateTime? DueDate,
-    TaskStatus Status);
+    TaskStatus Status,
+    string? Tags,
+    Guid? ParentId,
+    Guid? DocumentId,
+    int? RemindMinutesBefore,
+    string? DocumentTitle);

@@ -9,6 +9,11 @@ public sealed record CreateTransactionCommand(
     decimal Amount,
     TransactionType Type,
     DateTime? TransactionDate,
-    string? Note) : IRequest<CreateTransactionResult>;
+    string? Note,
+    Guid? AttachmentDocId = null,
+    bool IsRecurring = false,
+    string? RecurrenceUnit = null,
+    int? RecurrenceInterval = null,
+    DateTime? NextDueDate = null) : IRequest<CreateTransactionResult>;
 
 public sealed record CreateTransactionResult(Guid Id, decimal WalletBalance, BudgetState? BudgetStatus);

@@ -76,6 +76,9 @@ public sealed class ImportDocumentCommandHandler : IRequestHandler<ImportDocumen
             EncryptedSizeBytes = blob.Length,
             ChecksumSha256 = checksum,
             Tags = request.Tags,
+            Folder = request.Folder?.Trim() is { Length: > 0 } folder ? folder : null,
+            ContentType = request.ContentType,
+            ExtractedText = request.ExtractedText,
             Status = machine.State,
             CreatedAt = DateTime.UtcNow
         };

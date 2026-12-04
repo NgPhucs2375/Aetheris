@@ -7,6 +7,9 @@ using PersonalWorkspace.Application.Categories.Commands.UpdateCategory;
 using PersonalWorkspace.Application.Categories.Queries.GetCategories;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Application.Dashboard.Queries.GetDashboardSummary;
+using PersonalWorkspace.Application.Goals.Commands.CreateGoal;
+using PersonalWorkspace.Application.Goals.Commands.UpdateGoal;
+using PersonalWorkspace.Application.Goals.Queries.GetGoals;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.CreateTask;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.TransitionTask;
 using PersonalWorkspace.Application.ScheduleTasks.Commands.UpdateTask;
@@ -17,10 +20,14 @@ using PersonalWorkspace.Application.Settings;
 using PersonalWorkspace.Application.Transactions.Commands.CreateTransaction;
 using PersonalWorkspace.Application.Transactions.Commands.UpdateTransaction;
 using PersonalWorkspace.Application.Transactions.Queries.GetTransactions;
+using PersonalWorkspace.Application.Transactions.Queries.GetUpcomingRecurring;
 using PersonalWorkspace.Application.VaultDocuments.Commands.ImportDocument;
 using PersonalWorkspace.Application.VaultDocuments.Commands.ManageDocument;
 using PersonalWorkspace.Application.VaultDocuments.Queries.ExportDocument;
 using PersonalWorkspace.Application.VaultDocuments.Queries.GetVaultDocuments;
+using PersonalWorkspace.Application.VaultDocuments.Queries.PreviewDocument;
+using PersonalWorkspace.Application.VaultDocuments.Queries.UnlockVault;
+using PersonalWorkspace.Application.VaultDocuments.Queries.VerifyVaultIntegrity;
 using PersonalWorkspace.Application.Wallets.Commands.CreateWallet;
 using PersonalWorkspace.Application.Wallets.Commands.UpdateWallet;
 using PersonalWorkspace.Application.Wallets.Queries.GetWallets;
@@ -122,7 +129,11 @@ internal static class WebMessageRouter
                         payload.Description,
                         payload.Priority,
                         payload.EstimatedMinutes,
-                        payload.DueDate));
+                        payload.DueDate,
+                        payload.Tags,
+                        payload.ParentId,
+                        payload.DocumentId,
+                        payload.RemindMinutesBefore));
                 }
 
             case "tasks.transition":
@@ -176,7 +187,12 @@ internal static class WebMessageRouter
                         payload.Amount,
                         payload.Type,
                         payload.TransactionDate,
-                        payload.Note));
+                        payload.Note,
+                        payload.AttachmentDocId,
+                        payload.IsRecurring,
+                        payload.RecurrenceUnit,
+                        payload.RecurrenceInterval,
+                        payload.NextDueDate));
                 }
 
             case "transactions.delete":
@@ -185,7 +201,7 @@ internal static class WebMessageRouter
             case "vault.update":
                 {
                     var payload = Payload<UpdateDocumentPayload>(payloadJson);
-                    return await mediator.Send(new UpdateDocumentCommand(payload.Id, payload.Title, payload.Tags));
+                    return await mediator.Send(new UpdateDocumentCommand(payload.Id, payload.Title, payload.Tags, payload.Folder));
                 }
 
             case "vault.archive":
@@ -203,11 +219,62 @@ internal static class WebMessageRouter
                         payload.Description,
                         payload.Priority,
                         payload.EstimatedMinutes,
-                        payload.DueDate));
+                        payload.DueDate,
+                        payload.Tags,
+                        payload.ParentId,
+                        payload.DocumentId,
+                        payload.RemindMinutesBefore,
+                        payload.ScheduledStart,
+                        payload.ScheduledEnd));
                 }
 
             case "tasks.delete":
                 return await mediator.Send(new DeleteTaskCommand(Payload<IdPayload>(payloadJson).Id));
+
+            case "goals.list":
+                return await mediator.Send(new GetGoalsQuery());
+
+            case "goals.create":
+                {
+                    var payload = Payload<CreateGoalPayload>(payloadJson);
+                    return await mediator.Send(new CreateGoalCommand(
+                        payload.Name,
+                        payload.TargetAmount,
+                        payload.CurrentAmount,
+                        payload.Deadline));
+                }
+
+            case "goals.update":
+                {
+                    var payload = Payload<UpdateGoalPayload>(payloadJson);
+                    return await mediator.Send(new UpdateGoalCommand(
+                        payload.Id,
+                        payload.Name,
+                        payload.TargetAmount,
+                        payload.CurrentAmount,
+                        payload.Deadline));
+                }
+
+            case "goals.delete":
+                return await mediator.Send(new DeleteGoalCommand(Payload<IdPayload>(payloadJson).Id));
+
+            case "transactions.upcoming":
+                {
+                    var payload = Payload<UpcomingPayload>(payloadJson);
+                    return await mediator.Send(new GetUpcomingRecurringQuery(payload.Days));
+                }
+
+            case "vault.unlock":
+                return await mediator.Send(new UnlockVaultQuery(Payload<PasswordPayload>(payloadJson).Password));
+
+            case "vault.integrity":
+                return await mediator.Send(new VerifyVaultIntegrityQuery(Payload<PasswordPayload>(payloadJson).Password));
+
+            case "vault.preview":
+                {
+                    var payload = Payload<PreviewPayload>(payloadJson);
+                    return await mediator.Send(new PreviewDocumentQuery(payload.Id, payload.Password));
+                }
 
             case "settings.get":
                 return await mediator.Send(new GetSettingsQuery());
@@ -246,7 +313,11 @@ internal static class WebMessageRouter
         string? Description,
         TaskPriority Priority,
         int EstimatedMinutes,
-        DateTime? DueDate);
+        DateTime? DueDate,
+        string? Tags = null,
+        Guid? ParentId = null,
+        Guid? DocumentId = null,
+        int? RemindMinutesBefore = null);
 
     private sealed record TransitionTaskPayload(
         Guid Id,
@@ -269,11 +340,16 @@ internal static class WebMessageRouter
         decimal Amount,
         TransactionType Type,
         DateTime? TransactionDate,
-        string? Note);
+        string? Note,
+        Guid? AttachmentDocId = null,
+        bool IsRecurring = false,
+        string? RecurrenceUnit = null,
+        int? RecurrenceInterval = null,
+        DateTime? NextDueDate = null);
 
     private sealed record IdPayload(Guid Id);
 
-    private sealed record UpdateDocumentPayload(Guid Id, string Title, string? Tags);
+    private sealed record UpdateDocumentPayload(Guid Id, string Title, string? Tags, string? Folder = null);
 
     private sealed record UpdateTaskPayload(
         Guid Id,
@@ -281,7 +357,23 @@ internal static class WebMessageRouter
         string? Description,
         TaskPriority Priority,
         int EstimatedMinutes,
-        DateTime? DueDate);
+        DateTime? DueDate,
+        string? Tags = null,
+        Guid? ParentId = null,
+        Guid? DocumentId = null,
+        int? RemindMinutesBefore = null,
+        DateTime? ScheduledStart = null,
+        DateTime? ScheduledEnd = null);
+
+    private sealed record CreateGoalPayload(string Name, decimal TargetAmount, decimal CurrentAmount, DateTime? Deadline);
+
+    private sealed record UpdateGoalPayload(Guid Id, string Name, decimal TargetAmount, decimal CurrentAmount, DateTime? Deadline);
+
+    private sealed record UpcomingPayload(int Days);
+
+    private sealed record PasswordPayload(string Password);
+
+    private sealed record PreviewPayload(Guid Id, string Password);
 
     private sealed record WorkHoursPayload(List<WorkPeriodDto>? Periods);
 }

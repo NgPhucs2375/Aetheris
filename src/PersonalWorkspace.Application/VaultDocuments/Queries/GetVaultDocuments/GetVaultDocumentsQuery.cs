@@ -31,7 +31,10 @@ public sealed class GetVaultDocumentsQueryHandler
                 document.EncryptedSizeBytes,
                 document.Tags,
                 document.Status,
-                document.CreatedAt))
+                document.CreatedAt,
+                document.Folder,
+                document.ContentType,
+                document.Version))
             .ToListAsync(cancellationToken);
     }
 }

@@ -22,6 +22,7 @@ public sealed class UpdateDocumentCommandHandler : IRequestHandler<UpdateDocumen
 
         document.Title = request.Title.Trim();
         document.Tags = request.Tags;
+        document.Folder = request.Folder?.Trim() is { Length: > 0 } folder ? folder : null;
         await _context.SaveChangesAsync(cancellationToken);
 
         return Unit.Value;

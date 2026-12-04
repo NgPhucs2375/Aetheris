@@ -16,6 +16,9 @@ public sealed class VaultDocumentConfiguration : IEntityTypeConfiguration<VaultD
         builder.Property(document => document.VaultFilePath).IsRequired().HasMaxLength(500);
         builder.Property(document => document.ChecksumSha256).IsRequired().HasMaxLength(64);
         builder.Property(document => document.Tags).HasMaxLength(500);
+        builder.Property(document => document.Folder).HasMaxLength(200);
+        builder.Property(document => document.ContentType).HasMaxLength(100);
+        builder.Property(document => document.Version).IsRequired().HasDefaultValue(1);
         builder.Property(document => document.Status).IsRequired().HasDefaultValue(DocumentStatus.Draft);
         builder.Property(document => document.CreatedAt).IsRequired();
 

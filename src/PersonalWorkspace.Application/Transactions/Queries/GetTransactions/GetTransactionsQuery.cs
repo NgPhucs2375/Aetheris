@@ -27,6 +27,7 @@ public sealed class GetTransactionsQueryHandler
             .AsNoTracking()
             .Include(transaction => transaction.Wallet)
             .Include(transaction => transaction.Category)
+            .Include(transaction => transaction.AttachmentDoc)
             .Where(transaction => transaction.TransactionDate >= from
                                   && transaction.TransactionDate < to)
             .OrderByDescending(transaction => transaction.TransactionDate)
@@ -40,7 +41,13 @@ public sealed class GetTransactionsQueryHandler
                 transaction.Note,
                 transaction.Wallet!.Name,
                 transaction.Category!.Name,
-                transaction.Category!.ColorHex))
+                transaction.Category!.ColorHex,
+                transaction.AttachmentDocId,
+                transaction.AttachmentDoc != null ? transaction.AttachmentDoc.Title : null,
+                transaction.IsRecurring,
+                transaction.RecurrenceUnit,
+                transaction.RecurrenceInterval,
+                transaction.NextDueDate))
             .ToListAsync(cancellationToken);
     }
 }

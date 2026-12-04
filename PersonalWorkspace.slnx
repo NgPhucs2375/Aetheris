@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PersonalWorkspace.Domain.Tests/PersonalWorkspace.Domain.Tests.csproj" />
+    <Project Path="tests/PersonalWorkspace.E2eTests/PersonalWorkspace.E2eTests.csproj" />
   </Folder>
 </Solution>

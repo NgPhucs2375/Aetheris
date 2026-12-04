@@ -12,6 +12,10 @@ public class Transaction : BaseEntity
     public DateTime TransactionDate { get; set; }
     public string? Note { get; set; }
     public Guid? AttachmentDocId { get; set; }
+    public bool IsRecurring { get; set; }
+    public string? RecurrenceUnit { get; set; }
+    public int? RecurrenceInterval { get; set; }
+    public DateTime? NextDueDate { get; set; }
 
     public Wallet? Wallet { get; set; }
     public Category? Category { get; set; }
