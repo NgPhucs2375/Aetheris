@@ -7,7 +7,7 @@ Local-first Windows desktop app hợp nhất quản lý tài chính, kho tài li
 - **Native core:** Rust `personal_core.dll` — zstd + AES-256-GCM + Argon2id, scheduler greedy + backtracking.
 - **UI:** Refine + Ant Design v5 + TypeScript (Vite), đóng gói single-file.
 
-Đặc tả: [spec.md](spec.md). Kịch bản demo bảo vệ: [docs/demo-script.md](docs/demo-script.md).
+Native core: Rust (zstd + AES-256-GCM + Argon2id, scheduler greedy + backtracking). Đặc tả và kịch bản demo bảo vệ là tài liệu nội bộ — không kèm trong repo.
 
 ## Kiến trúc
 

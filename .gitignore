@@ -24,3 +24,12 @@ PersonalVault/
 # OS
 Thumbs.db
 .DS_Store
+
+# Tài liệu nội bộ — không publish
+docs/
+spec.md
+
+# QA / môi trường cục bộ
+qa-shots/
+.chrome-profile/
+*.zip
