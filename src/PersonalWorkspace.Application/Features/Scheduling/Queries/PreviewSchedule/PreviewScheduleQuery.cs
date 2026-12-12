@@ -4,9 +4,15 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.DTOs;
+using PersonalWorkspace.Domain.Entities;
+using PersonalWorkspace.Domain.Enums.Exceptions;
+using PersonalWorkspace.Domain.Exceptions;
 using TaskStatus = PersonalWorkspace.Domain.Enums.TaskStatus;
 
-namespace PersonalWorkspace.Application.Scheduling.Commands.PreviewSchedule;
+namespace PersonalWorkspace.Application.Scheduling.Queries.PreviewSchedule;
+
+public sealed record PreviewScheduleQuery(int HorizonDays = 7) : IRequest<SchedulePreviewDto>;
 
 public sealed class PreviewScheduleQueryHandler
     : IRequestHandler<PreviewScheduleQuery, SchedulePreviewDto>
@@ -43,8 +49,10 @@ public sealed class PreviewScheduleQueryHandler
     {
         var backlogTasks = await _context.ScheduleTasks
             .AsNoTracking()
-            .Where(task => task.Status == TaskStatus.Backlog || task.Status == TaskStatus.Overdue)
+            .Where(task => !task.IsDeleted
+                           && (task.Status == TaskStatus.Backlog || task.Status == TaskStatus.Overdue))
             .OrderByDescending(task => task.Priority)
+            .ThenBy(task => task.DueDate)
             .ToListAsync(cancellationToken);
 
         if (backlogTasks.Count == 0)
@@ -52,21 +60,22 @@ public sealed class PreviewScheduleQueryHandler
             return new SchedulePreviewDto([], []);
         }
 
-        var workHoursJson = await WorkspaceSettings.GetOrCreateAsync(
-            _context,
-            "WorkHoursJson",
-            () => WorkspaceSettings.DefaultWorkHoursJson,
-            cancellationToken);
+        var workHoursSetting = await _context.SystemSettings.FindAsync(["WorkHoursJson"], cancellationToken);
+        var workHoursJson = workHoursSetting?.Value is { Length: > 0 } configured
+            ? configured
+            : WorkspaceSettings.DefaultWorkHoursJson;
 
         var periods = DeserializePeriods(workHoursJson);
         var busyTasks = await _context.ScheduleTasks
             .AsNoTracking()
-            .Where(task => (task.Status == TaskStatus.Scheduled || task.Status == TaskStatus.InProgress)
+            .Where(task => !task.IsDeleted
+                           && (task.Status == TaskStatus.Scheduled || task.Status == TaskStatus.InProgress)
                            && task.ScheduledStart != null
                            && task.ScheduledEnd != null)
             .ToListAsync(cancellationToken);
 
-        var blocks = BuildFreeBlocks(periods, busyTasks);
+        var horizonDays = Math.Clamp(request.HorizonDays, 1, 30);
+        var blocks = BuildFreeBlocks(periods, busyTasks, horizonDays);
 
         var requestJson = JsonSerializer.Serialize(new
         {
@@ -89,7 +98,9 @@ public sealed class PreviewScheduleQueryHandler
 
         var resultJson = _scheduler.ScheduleJson(requestJson);
         var result = JsonSerializer.Deserialize<SchedulerResult>(resultJson)
-                     ?? throw new InvalidOperationException("Scheduler trả về dữ liệu không hợp lệ.");
+                     ?? throw new BusinessRuleException(
+                         DomainErrorCode.InvalidScheduleRange,
+                         "Bộ lập lịch trả về dữ liệu không hợp lệ.");
 
         return new SchedulePreviewDto(
             result.Assignments
@@ -117,12 +128,13 @@ public sealed class PreviewScheduleQueryHandler
 
     private static List<(string Id, long StartMs, long EndMs)> BuildFreeBlocks(
         List<WorkPeriod> periods,
-        List<Domain.Entities.ScheduleTask> busyTasks)
+        List<ScheduleTask> busyTasks,
+        int horizonDays)
     {
         var now = DateTime.Now;
         var blocks = new List<(string Id, long StartMs, long EndMs)>();
 
-        for (var day = 0; day < 7; day++)
+        for (var day = 0; day < horizonDays; day++)
         {
             var date = DateTime.Today.AddDays(day);
             var busy = busyTasks
