@@ -2,7 +2,7 @@ using PersonalWorkspace.Domain.Common;
 using PersonalWorkspace.Domain.Enums;
 
 namespace PersonalWorkspace.Domain.Entities;
-
+// Mẫu sổ cái
 public class LedgerTemplate : BaseEntity
 {
     public string Name { get; set; } = string.Empty;

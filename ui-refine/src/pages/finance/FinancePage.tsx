@@ -45,8 +45,30 @@ export function FinancePage() {
   }
 
   useEffect(() => {
+    let cancelled = false
     setLoading(true)
-    loadAll(month).catch(fail)
+    Promise.all([
+      api.wallets(),
+      api.categories(),
+      api.transactions(month.year(), month.month() + 1),
+      api.ledgerLockState(),
+    ])
+      .then(([walletList, categoryList, transactionList, lockState]) => {
+        if (cancelled) return
+        setWallets(walletList)
+        setCategories(categoryList)
+        setTransactions(transactionList)
+        setLockedMonth(lockState.lockedMonth)
+      })
+      .catch((reason) => {
+        if (!cancelled) fail(reason)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [month])
 
   const refresh = async () => {

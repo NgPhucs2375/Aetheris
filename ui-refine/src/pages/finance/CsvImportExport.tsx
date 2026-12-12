@@ -13,12 +13,18 @@ export interface CsvImportResult {
   total: number
 }
 
+function neutralizeFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+}
+
 function escapeCsvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`
+  const safe = neutralizeFormula(value)
+  return `"${safe.replace(/"/g, '""')}"`
 }
 
 function sanitizeCsvCell(value: string): string {
-  return value.replace(/[;,]/g, ' ').replace(/\s+/g, ' ').trim()
+  const cleaned = value.replace(/[;,]/g, ' ').replace(/\s+/g, ' ').trim()
+  return neutralizeFormula(cleaned)
 }
 
 function parseCsvLine(line: string): string[] {

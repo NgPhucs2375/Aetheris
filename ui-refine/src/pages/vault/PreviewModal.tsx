@@ -16,10 +16,14 @@ function isCodeLike(contentType: string, fileName: string): boolean {
 }
 
 function decodeUtf8(contentBase64: string): string {
-  const raw = atob(contentBase64)
-  const bytes = new Uint8Array(raw.length)
-  for (let index = 0; index < raw.length; index++) bytes[index] = raw.charCodeAt(index)
-  return new TextDecoder().decode(bytes)
+  try {
+    const raw = atob(contentBase64)
+    const bytes = new Uint8Array(raw.length)
+    for (let index = 0; index < raw.length; index++) bytes[index] = raw.charCodeAt(index)
+    return new TextDecoder().decode(bytes)
+  } catch {
+    return '[Không giải mã được nội dung văn bản]'
+  }
 }
 
 export function PreviewModal({ target, password, onClose }: PreviewModalProps) {
@@ -35,15 +39,25 @@ export function PreviewModal({ target, password, onClose }: PreviewModalProps) {
       setLoading(false)
       return
     }
+    let cancelled = false
     setLoading(true)
     setData(null)
     api
       .previewVault(target.id, password)
-      .then(setData)
-      .catch((reason) =>
-        message.error(reason instanceof Error ? reason.message : 'Không xem trước được tài liệu.'),
-      )
-      .finally(() => setLoading(false))
+      .then((res) => {
+        if (!cancelled) setData(res)
+      })
+      .catch((reason) => {
+        if (!cancelled) {
+          message.error(reason instanceof Error ? reason.message : 'Không xem trước được tài liệu.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, password])
 

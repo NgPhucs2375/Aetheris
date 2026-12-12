@@ -33,8 +33,24 @@ pub struct ScheduleResult {
 const MS_PER_MINUTE: i64 = 60_000;
 const NODE_LIMIT: u32 = 10_000;
 
+fn task_duration_ms(task: &TaskInput) -> Option<i64> {
+    if task.estimated_minutes <= 0 {
+        return None;
+    }
+    task.estimated_minutes.checked_mul(MS_PER_MINUTE)
+}
+
 pub fn schedule(tasks: &[TaskInput], blocks: &[BlockInput]) -> ScheduleResult {
-    let mut order: Vec<&TaskInput> = tasks.iter().collect();
+    let mut unassigned = Vec::new();
+    let mut order: Vec<&TaskInput> = Vec::new();
+    for task in tasks {
+        if task_duration_ms(task).is_some() {
+            order.push(task);
+        } else {
+            unassigned.push(task.id.clone());
+        }
+    }
+
     order.sort_by(|a, b| {
         a.deadline_ms
             .unwrap_or(i64::MAX)
@@ -43,7 +59,10 @@ pub fn schedule(tasks: &[TaskInput], blocks: &[BlockInput]) -> ScheduleResult {
             .then_with(|| a.id.cmp(&b.id))
     });
 
-    let mut ordered_blocks: Vec<&BlockInput> = blocks.iter().collect();
+    let mut ordered_blocks: Vec<&BlockInput> = blocks
+        .iter()
+        .filter(|b| b.end_ms > b.start_ms)
+        .collect();
     ordered_blocks.sort_by(|a, b| (a.start_ms, &a.id).cmp(&(b.start_ms, &b.id)));
 
     let mut cursors: Vec<i64> = ordered_blocks.iter().map(|b| b.start_ms).collect();
@@ -57,12 +76,20 @@ pub fn schedule(tasks: &[TaskInput], blocks: &[BlockInput]) -> ScheduleResult {
         cursors = ordered_blocks.iter().map(|b| b.start_ms).collect();
         picks = vec![None; order.len()];
         for (i, task) in order.iter().enumerate() {
-            let duration = task.estimated_minutes * MS_PER_MINUTE;
+            let Some(duration) = task_duration_ms(task) else {
+                continue;
+            };
             for (block_index, block) in ordered_blocks.iter().enumerate() {
-                if block.end_ms - cursors[block_index] >= duration {
-                    cursors[block_index] += duration;
-                    picks[i] = Some(block_index);
-                    break;
+                let fits = block
+                    .end_ms
+                    .checked_sub(cursors[block_index])
+                    .is_some_and(|rem| rem >= duration);
+                if fits {
+                    if let Some(next_cursor) = cursors[block_index].checked_add(duration) {
+                        cursors[block_index] = next_cursor;
+                        picks[i] = Some(block_index);
+                        break;
+                    }
                 }
             }
         }
@@ -70,19 +97,25 @@ pub fn schedule(tasks: &[TaskInput], blocks: &[BlockInput]) -> ScheduleResult {
 
     let mut replay: Vec<i64> = ordered_blocks.iter().map(|b| b.start_ms).collect();
     let mut assignments = Vec::new();
-    let mut unassigned = Vec::new();
 
     for (i, task) in order.iter().enumerate() {
         match picks[i] {
             Some(block_index) => {
-                let duration = task.estimated_minutes * MS_PER_MINUTE;
+                let Some(duration) = task_duration_ms(task) else {
+                    unassigned.push(task.id.clone());
+                    continue;
+                };
                 let start_ms = replay[block_index];
-                replay[block_index] += duration;
+                let Some(end_ms) = start_ms.checked_add(duration) else {
+                    unassigned.push(task.id.clone());
+                    continue;
+                };
+                replay[block_index] = end_ms;
                 assignments.push(Assignment {
                     task_id: task.id.clone(),
                     block_id: ordered_blocks[block_index].id.clone(),
                     start_ms,
-                    end_ms: start_ms + duration,
+                    end_ms,
                 });
             }
             None => unassigned.push(task.id.clone()),
@@ -108,18 +141,28 @@ fn place_all(
     }
     *budget -= 1;
 
-    let duration = order[index].estimated_minutes * MS_PER_MINUTE;
+    let Some(duration) = task_duration_ms(order[index]) else {
+        return false;
+    };
     for (block_index, block) in blocks.iter().enumerate() {
-        if block.end_ms - cursors[block_index] < duration {
+        let fits = block
+            .end_ms
+            .checked_sub(cursors[block_index])
+            .is_some_and(|rem| rem >= duration);
+        if !fits {
             continue;
         }
-        cursors[block_index] += duration;
+        let Some(next_cursor) = cursors[block_index].checked_add(duration) else {
+            continue;
+        };
+        let prev_cursor = cursors[block_index];
+        cursors[block_index] = next_cursor;
         picks[index] = Some(block_index);
         if place_all(index + 1, order, blocks, cursors, picks, budget) {
             return true;
         }
         picks[index] = None;
-        cursors[block_index] -= duration;
+        cursors[block_index] = prev_cursor;
     }
     false
 }

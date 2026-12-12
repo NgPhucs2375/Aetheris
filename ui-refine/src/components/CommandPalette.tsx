@@ -77,6 +77,8 @@ export function CommandPalette({ open, onOpenChange, onNavigate }: CommandPalett
     }
   }, [open])
 
+  const active = Math.min(activeIndex, Math.max(filtered.length - 1, 0))
+
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key.toLowerCase() === 'k') {
@@ -95,14 +97,12 @@ export function CommandPalette({ open, onOpenChange, onNavigate }: CommandPalett
         setActiveIndex((index) => Math.max(index - 1, 0))
       } else if (event.key === 'Enter') {
         event.preventDefault()
-        runCommand(filtered[activeIndex])
+        runCommand(filtered[active])
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  })
-
-  const active = Math.min(activeIndex, Math.max(filtered.length - 1, 0))
+  }, [open, onOpenChange, filtered, active])
 
   return (
     <Modal

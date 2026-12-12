@@ -51,7 +51,12 @@ internal sealed class ReminderService : IDisposable
         {
             using var scope = _services.CreateScope();
             var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-            var now = DateTime.Now;
+            var now = DateTime.UtcNow;
+
+            if (_notifiedKeys.Count > 2000)
+            {
+                _notifiedKeys.Clear();
+            }
 
             CheckTaskReminders(mediator, now);
             CheckUpcomingBills(mediator, now);
@@ -81,13 +86,14 @@ internal sealed class ReminderService : IDisposable
                 continue;
             }
 
-            var remindAt = task.ScheduledStart.Value.AddMinutes(-task.RemindMinutesBefore.Value);
-            if (now < remindAt || now >= task.ScheduledStart.Value)
+            var startUtc = NormalizeUtc(task.ScheduledStart.Value);
+            var remindAt = startUtc.AddMinutes(-task.RemindMinutesBefore.Value);
+            if (now < remindAt || now >= startUtc)
             {
                 continue;
             }
 
-            var key = $"task:{task.Id}|{task.ScheduledStart:O}";
+            var key = $"task:{task.Id}|{startUtc:O}";
             if (!_notifiedKeys.Add(key))
             {
                 continue;
@@ -95,7 +101,7 @@ internal sealed class ReminderService : IDisposable
 
             Notify(
                 "Nhắc việc",
-                $"{task.Title} — bắt đầu lúc {task.ScheduledStart.Value.ToLocalTime():HH:mm dd/MM}.");
+                $"{task.Title} — bắt đầu lúc {startUtc.ToLocalTime():HH:mm dd/MM}.");
         }
     }
 
@@ -104,12 +110,13 @@ internal sealed class ReminderService : IDisposable
         var bills = mediator.Send(new GetUpcomingRecurringQuery(1)).GetAwaiter().GetResult();
         foreach (var bill in bills)
         {
-            if (bill.DueDate < now)
+            var dueUtc = NormalizeUtc(bill.DueDate);
+            if (dueUtc < now)
             {
                 continue;
             }
 
-            var key = $"bill:{bill.TransactionId}|{bill.DueDate:O}";
+            var key = $"bill:{bill.TransactionId}|{dueUtc:O}";
             if (!_notifiedKeys.Add(key))
             {
                 continue;
@@ -118,8 +125,15 @@ internal sealed class ReminderService : IDisposable
             var label = bill.Type == TransactionType.Income ? "khoản thu" : "khoản chi";
             Notify(
                 "Nhắc hóa đơn định kỳ",
-                $"{bill.CategoryName} {bill.Amount:N0} đ · {bill.WalletName} · {label} đến hạn {bill.DueDate.ToLocalTime():HH:mm dd/MM}.");
+                $"{bill.CategoryName} {bill.Amount:N0} đ · {bill.WalletName} · {label} đến hạn {dueUtc.ToLocalTime():HH:mm dd/MM}.");
         }
+    }
+
+    private static DateTime NormalizeUtc(DateTime value)
+    {
+        return value.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+            : value.ToUniversalTime();
     }
 
     private void Notify(string title, string message)

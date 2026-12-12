@@ -13,15 +13,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
     Write-Host "==> 2/4 Build UI (Vite single-file)" -ForegroundColor Cyan
-    npm --prefix ui-refine install --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
+    npm --prefix ui-refine ci --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
     npm --prefix ui-refine run build
     if ($LASTEXITCODE -ne 0) { throw "npm build failed" }
 
     Write-Host "==> 3/4 Publish self-contained win-x64" -ForegroundColor Cyan
     $outDir = Join-Path $root "release/Aetheris-win-x64"
     if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
-    dotnet publish src/PersonalWorkspace.Desktop -c Release -r win-x64 --self-contained true -o $outDir
+    dotnet publish src/PersonalWorkspace.Desktop -c Release -r win-x64 --self-contained true /p:Version=$Version -o $outDir
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
     if (-not (Test-Path (Join-Path $outDir "personal_core.dll"))) {

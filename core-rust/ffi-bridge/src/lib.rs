@@ -12,7 +12,19 @@ struct ScheduleRequest {
     blocks: Vec<BlockInput>,
 }
 
+fn zeroize_bytes(buf: &mut [u8]) {
+    for byte in buf.iter_mut() {
+        unsafe {
+            std::ptr::write_volatile(byte, 0);
+        }
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
 unsafe fn input_slice<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
+    if len > isize::MAX as usize {
+        return None;
+    }
     if data.is_null() {
         return if len == 0 { Some(&[]) } else { None };
     }
@@ -41,9 +53,11 @@ pub extern "C" fn personal_core_version() -> *mut c_char {
     catch_unwind(|| c_string(env!("CARGO_PKG_VERSION").to_string())).unwrap_or(ptr::null_mut())
 }
 
+/// # Safety
+/// `data` must be null (when `len == 0`) or point to `len` readable bytes.
 #[no_mangle]
-pub extern "C" fn personal_core_sha256_hex(data: *const u8, len: usize) -> *mut c_char {
-    catch_unwind(AssertUnwindSafe(|| unsafe {
+pub unsafe extern "C" fn personal_core_sha256_hex(data: *const u8, len: usize) -> *mut c_char {
+    catch_unwind(AssertUnwindSafe(|| {
         input_slice(data, len)
             .map(|bytes| c_string(sha256_hex(bytes)))
             .unwrap_or(ptr::null_mut())
@@ -51,15 +65,17 @@ pub extern "C" fn personal_core_sha256_hex(data: *const u8, len: usize) -> *mut 
     .unwrap_or(ptr::null_mut())
 }
 
+/// # Safety
+/// `password`, `salt`, and `out_key` must be valid for their respective lengths (`out_key` >= 32 bytes).
 #[no_mangle]
-pub extern "C" fn personal_core_derive_key(
+pub unsafe extern "C" fn personal_core_derive_key(
     password: *const u8,
     password_len: usize,
     salt: *const u8,
     salt_len: usize,
     out_key: *mut u8,
 ) -> i32 {
-    let result = catch_unwind(AssertUnwindSafe(|| unsafe {
+    let result = catch_unwind(AssertUnwindSafe(|| {
         if out_key.is_null() {
             return -1;
         }
@@ -67,8 +83,9 @@ pub extern "C" fn personal_core_derive_key(
             return -1;
         };
         match derive_key(password, salt) {
-            Ok(key) => {
+            Ok(mut key) => {
                 std::ptr::copy_nonoverlapping(key.as_ptr(), out_key, KEY_LEN);
+                zeroize_bytes(&mut key);
                 0
             }
             Err(_) => -1,
@@ -77,15 +94,20 @@ pub extern "C" fn personal_core_derive_key(
     result.unwrap_or(-1)
 }
 
+/// # Safety
+/// `data`, `key` (32 bytes), and `out_len` must be valid pointers.
 #[no_mangle]
-pub extern "C" fn personal_core_compress_encrypt(
+pub unsafe extern "C" fn personal_core_compress_encrypt(
     data: *const u8,
     data_len: usize,
     key: *const u8,
     key_len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
-    catch_unwind(AssertUnwindSafe(|| unsafe {
+    catch_unwind(AssertUnwindSafe(|| {
+        if out_len.is_null() {
+            return ptr::null_mut();
+        }
         let (Some(data), Some(key)) = (input_slice(data, data_len), input_slice(key, key_len)) else {
             return ptr::null_mut();
         };
@@ -94,7 +116,9 @@ pub extern "C" fn personal_core_compress_encrypt(
         }
         let mut key_array = [0u8; KEY_LEN];
         key_array.copy_from_slice(key);
-        match compress_encrypt(data, &key_array) {
+        let result = compress_encrypt(data, &key_array);
+        zeroize_bytes(&mut key_array);
+        match result {
             Ok(blob) => boxed_bytes(blob, out_len),
             Err(_) => ptr::null_mut(),
         }
@@ -102,15 +126,20 @@ pub extern "C" fn personal_core_compress_encrypt(
     .unwrap_or(ptr::null_mut())
 }
 
+/// # Safety
+/// `data`, `key` (32 bytes), and `out_len` must be valid pointers.
 #[no_mangle]
-pub extern "C" fn personal_core_decrypt_decompress(
+pub unsafe extern "C" fn personal_core_decrypt_decompress(
     data: *const u8,
     data_len: usize,
     key: *const u8,
     key_len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
-    catch_unwind(AssertUnwindSafe(|| unsafe {
+    catch_unwind(AssertUnwindSafe(|| {
+        if out_len.is_null() {
+            return ptr::null_mut();
+        }
         let (Some(data), Some(key)) = (input_slice(data, data_len), input_slice(key, key_len)) else {
             return ptr::null_mut();
         };
@@ -119,7 +148,9 @@ pub extern "C" fn personal_core_decrypt_decompress(
         }
         let mut key_array = [0u8; KEY_LEN];
         key_array.copy_from_slice(key);
-        match decrypt_decompress(data, &key_array) {
+        let result = decrypt_decompress(data, &key_array);
+        zeroize_bytes(&mut key_array);
+        match result {
             Ok(plain) => boxed_bytes(plain, out_len),
             Err(_) => ptr::null_mut(),
         }
@@ -127,9 +158,11 @@ pub extern "C" fn personal_core_decrypt_decompress(
     .unwrap_or(ptr::null_mut())
 }
 
+/// # Safety
+/// `json` must be valid for `len` bytes.
 #[no_mangle]
-pub extern "C" fn personal_core_schedule_json(json: *const u8, len: usize) -> *mut c_char {
-    catch_unwind(AssertUnwindSafe(|| unsafe {
+pub unsafe extern "C" fn personal_core_schedule_json(json: *const u8, len: usize) -> *mut c_char {
+    catch_unwind(AssertUnwindSafe(|| {
         let Some(bytes) = input_slice(json, len) else {
             return ptr::null_mut();
         };
@@ -146,24 +179,24 @@ pub extern "C" fn personal_core_schedule_json(json: *const u8, len: usize) -> *m
     .unwrap_or(ptr::null_mut())
 }
 
+/// # Safety
+/// `data` must have been allocated by this library with `len` bytes, or be null.
 #[no_mangle]
-pub extern "C" fn personal_core_free_bytes(data: *mut u8, len: usize) {
+pub unsafe extern "C" fn personal_core_free_bytes(data: *mut u8, len: usize) {
     if data.is_null() {
         return;
     }
-    unsafe {
-        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(data, len)));
-    }
+    drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(data, len)));
 }
 
+/// # Safety
+/// `value` must have been allocated by `CString::into_raw`, or be null.
 #[no_mangle]
-pub extern "C" fn personal_core_free_string(value: *mut c_char) {
+pub unsafe extern "C" fn personal_core_free_string(value: *mut c_char) {
     if value.is_null() {
         return;
     }
-    unsafe {
-        drop(CString::from_raw(value));
-    }
+    drop(CString::from_raw(value));
 }
 
 #[cfg(test)]
@@ -177,10 +210,10 @@ mod tests {
             "blocks": [{ "id": "b1", "start_ms": 0, "end_ms": 3_600_000 }]
         })
         .to_string();
-        let ptr = personal_core_schedule_json(input.as_ptr(), input.len());
+        let ptr = unsafe { personal_core_schedule_json(input.as_ptr(), input.len()) };
         assert!(!ptr.is_null());
         let json = unsafe { std::ffi::CStr::from_ptr(ptr) }.to_str().unwrap().to_string();
-        personal_core_free_string(ptr);
+        unsafe { personal_core_free_string(ptr) };
 
         let result: ScheduleResult = serde_json::from_str(&json).unwrap();
         assert_eq!(result.assignments.len(), 1);
@@ -193,7 +226,7 @@ mod tests {
         let ptr = personal_core_version();
         assert!(!ptr.is_null());
         let version = unsafe { std::ffi::CStr::from_ptr(ptr) }.to_str().unwrap().to_string();
-        personal_core_free_string(ptr);
+        unsafe { personal_core_free_string(ptr) };
         assert_eq!(version, env!("CARGO_PKG_VERSION"));
     }
 }

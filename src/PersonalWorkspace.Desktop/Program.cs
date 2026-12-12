@@ -46,8 +46,19 @@ internal static class Program
             Console.WriteLine($"Bỏ qua xếp lịch tự động khi khởi động: {exception.Message}");
         }
 
-        var contentLocation = Environment.GetEnvironmentVariable("PHOTINO_DEV_URL")
-            ?? Path.Combine(AppContext.BaseDirectory, "ui", "index.html");
+        var devUrl = Environment.GetEnvironmentVariable("PHOTINO_DEV_URL");
+        string contentLocation;
+        if (!string.IsNullOrWhiteSpace(devUrl)
+            && Uri.TryCreate(devUrl, UriKind.Absolute, out var parsedDevUri)
+            && (parsedDevUri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || parsedDevUri.Host.Equals("127.0.0.1", StringComparison.Ordinal)))
+        {
+            contentLocation = devUrl;
+        }
+        else
+        {
+            contentLocation = Path.Combine(AppContext.BaseDirectory, "ui", "index.html");
+        }
 
         var window = new PhotinoWindow()
             .SetTitle("Aetheris — Local-first Personal Workspace")

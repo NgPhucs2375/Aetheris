@@ -1,5 +1,7 @@
 using System.IO.Compression;
 using System.Text;
+using System.Xml;
+using System.Globalization;
 
 namespace PersonalWorkspace.Application.Common;
 
@@ -86,8 +88,17 @@ public static class XlsxWriter
             {
                 case null:
                     break;
-                case decimal or int or long or double:
-                    builder.Append($"<c r=\"{reference}\"><v>{Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)}</v></c>");
+                case decimal or int or long or double or float:
+                    builder.Append($"<c r=\"{reference}\"><v>{Convert.ToString(value, CultureInfo.InvariantCulture)}</v></c>");
+                    break;
+                case DateTime dt:
+                    builder.Append($"<c r=\"{reference}\" t=\"inlineStr\"><is><t>{dt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}</t></is></c>");
+                    break;
+                case DateTimeOffset dto:
+                    builder.Append($"<c r=\"{reference}\" t=\"inlineStr\"><is><t>{dto.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}</t></is></c>");
+                    break;
+                case bool b:
+                    builder.Append($"<c r=\"{reference}\" t=\"b\"><v>{(b ? "1" : "0")}</v></c>");
                     break;
                 default:
                     builder.Append($"<c r=\"{reference}\" t=\"inlineStr\"><is><t>{Escape(value.ToString() ?? string.Empty)}</t></is></c>");
@@ -109,12 +120,29 @@ public static class XlsxWriter
         return name;
     }
 
-    private static string Escape(string value) =>
-        value
-            .Replace("&", "&amp;")
-            .Replace("<", "&lt;")
-            .Replace(">", "&gt;")
-            .Replace("\"", "&quot;");
+    private static string Escape(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (!XmlConvert.IsXmlChar(ch))
+            {
+                continue;
+            }
+
+            switch (ch)
+            {
+                case '&': sb.Append("&amp;"); break;
+                case '<': sb.Append("&lt;"); break;
+                case '>': sb.Append("&gt;"); break;
+                case '"': sb.Append("&quot;"); break;
+                case '\'': sb.Append("&apos;"); break;
+                default: sb.Append(ch); break;
+            }
+        }
+        return sb.ToString();
+    }
+
 
     private static void Write(ZipArchive archive, string path, string content)
     {

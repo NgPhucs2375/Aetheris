@@ -1,10 +1,11 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Domain.Entities;
 
 namespace PersonalWorkspace.Application.Common;
-
+// Tủ chứa cấu hình hệ thống 
+// Lưu dưới dạng cặp Key - Value trong bảng SystemSettings
 internal static class WorkspaceSettings
 {
     public const string DefaultWorkHoursJson =
@@ -14,14 +15,21 @@ internal static class WorkspaceSettings
         """{"USD":25450,"EUR":27400,"GBP":32000,"JPY":168,"CNY":3450}""";
 
     public const string LedgerLockedMonthKey = "LedgerLockedMonth";
+    public const string ExchangeRatesKey = "ExchangeRatesJson";
+    public const string VaultRootPathKey = "VaultRootPath";
 
+    // Function to get the ledger locked until date from the system settings.
     public static async Task<DateTime?> GetLedgerLockedUntilAsync(
         IApplicationDbContext context,
         CancellationToken cancellationToken)
     {
         var month = await GetOrCreateAsync(context, LedgerLockedMonthKey, () => string.Empty, cancellationToken);
-        if (string.IsNullOrWhiteSpace(month)) return null;
-        if (!DateTime.TryParseExact(month, "yyyy-MM", null, System.Globalization.DateTimeStyles.None, out var firstDay))
+        if (string.IsNullOrWhiteSpace(month))
+        { 
+            return null;
+        };
+
+        if (!DateTime.TryParseExact(month, "yyyy-MM", null,DateTimeStyles.None, out var firstDay))
         {
             return null;
         }
@@ -34,6 +42,7 @@ internal static class WorkspaceSettings
             .ToUniversalTime();
     }
 
+    // Function be static to set the ledger locked month in the system settings.
     public static async Task SetLedgerLockedMonthAsync(
         IApplicationDbContext context,
         string? month,
@@ -52,13 +61,14 @@ internal static class WorkspaceSettings
         await context.SaveChangesAsync(cancellationToken);
     }
 
+    // Function be static to get the exchange rates from the system settings.
     public static async Task<Dictionary<string, decimal>> GetExchangeRatesAsync(
         IApplicationDbContext context,
         CancellationToken cancellationToken)
     {
         var json = await GetOrCreateAsync(
             context,
-            "ExchangeRatesJson",
+            ExchangeRatesKey,
             () => DefaultExchangeRatesJson,
             cancellationToken);
 
@@ -71,7 +81,22 @@ internal static class WorkspaceSettings
             return JsonSerializer.Deserialize<Dictionary<string, decimal>>(DefaultExchangeRatesJson) ?? [];
         }
     }
+    /// <summary>
+    /// Đọc thuần túy: không gọi SaveChangesAsync() để tránh side-effect lên DbContext đang tracking.
+    /// </summary>
+    public static async Task<string> GetOrDefaultAsync(
+        IApplicationDbContext context,
+        string key,
+        string defaultValue,
+        CancellationToken cancellationToken)
+    {
+        var setting = await context.SystemSettings.FindAsync([key], cancellationToken);
+        return setting is not null ? setting.Value : defaultValue;
+    }
 
+    /// <summary>
+    /// Chỉ dùng khi khởi tạo cấu hình lần đầu (Seed / Settings UI) vì có gọi SaveChangesAsync().
+    /// </summary>
     public static async Task<string> GetOrCreateAsync(
         IApplicationDbContext context,
         string key,
@@ -88,5 +113,15 @@ internal static class WorkspaceSettings
         context.SystemSettings.Add(new SystemSetting { Key = key, Value = value });
         await context.SaveChangesAsync(cancellationToken);
         return value;
+    }
+
+    public static string DefaultVaultRootPath =>
+    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PersonalVault");
+
+    public static Task<string> GetVaultRootPathAsync(
+        IApplicationDbContext context,
+        CancellationToken cancellationToken)
+    {
+        return GetOrDefaultAsync(context, VaultRootPathKey, DefaultVaultRootPath, cancellationToken);
     }
 }

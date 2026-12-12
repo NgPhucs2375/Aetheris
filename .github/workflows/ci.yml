@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: windows-latest
@@ -20,6 +23,20 @@ jobs:
       - name: Test native core
         run: cargo test --manifest-path core-rust/Cargo.toml
 
+      - name: Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui-refine/package-lock.json
+
+      - name: Lint & Build UI (oxlint + tsc + vite)
+        working-directory: ui-refine
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
       - name: .NET SDK 10
         uses: actions/setup-dotnet@v4
         with:
@@ -30,16 +47,3 @@ jobs:
 
       - name: Test .NET (domain + E2E)
         run: dotnet test -c Release --no-build
-
-      - name: Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: ui-refine/package-lock.json
-
-      - name: Build UI (tsc + vite)
-        working-directory: ui-refine
-        run: |
-          npm ci
-          npm run build

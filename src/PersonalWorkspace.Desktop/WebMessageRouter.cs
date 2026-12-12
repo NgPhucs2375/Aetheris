@@ -345,6 +345,19 @@ internal static class WebMessageRouter
                         safeName = "document.bin";
                     }
 
+                    var ext = Path.GetExtension(safeName).ToLowerInvariant();
+                    string[] blockedExtensions =
+                    [
+                        ".exe", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse",
+                        ".wsf", ".wsh", ".hta", ".lnk", ".msi", ".msp", ".scr", ".com", ".pif",
+                        ".dll", ".cpl", ".reg", ".inf"
+                    ];
+                    if (blockedExtensions.Contains(ext))
+                    {
+                        throw new PersonalWorkspace.Domain.Exceptions.DomainException(
+                            $"Không cho phép mở trực tiếp tệp thực thi ({ext}) vì lý do bảo mật.");
+                    }
+
                     var baseDir = Path.Combine(Path.GetTempPath(), "PersonalWorkspace", "open");
                     Directory.CreateDirectory(baseDir);
                     foreach (var stale in Directory.EnumerateDirectories(baseDir))

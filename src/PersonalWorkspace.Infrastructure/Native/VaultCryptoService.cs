@@ -86,6 +86,10 @@ public sealed class VaultCryptoService : IVaultCryptoService
     {
         try
         {
+            if (length > (nuint)Array.MaxLength)
+            {
+                throw new InvalidOperationException("Native buffer exceeds maximum array length.");
+            }
             var buffer = new byte[(int)length];
             Marshal.Copy(pointer, buffer, 0, buffer.Length);
             return buffer;

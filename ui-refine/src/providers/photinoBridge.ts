@@ -326,23 +326,39 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
   return { id: crypto.randomUUID() }
 }
 
+const LONG_RUNNING_ACTIONS = new Set([
+  'dialog.pickfolder',
+  'vault.import',
+  'vault.export',
+  'vault.integrity',
+  'backup.create',
+  'ledger.exportexcel',
+])
+
 export function invoke<T>(action: string, payload: unknown = {}): Promise<T> {
   const bridge = getBridge()
 
   if (!bridge) {
-    return Promise.resolve(mockResponse(action, payload) as T)
+    return Promise.resolve().then(() => mockResponse(action, payload) as T)
   }
 
   ensureBridge(bridge)
   const requestId = crypto.randomUUID()
+  const timeoutMs = LONG_RUNNING_ACTIONS.has(action) ? 120_000 : 15_000
 
   return new Promise<T>((resolve, reject) => {
     const timer = window.setTimeout(() => {
       pending.delete(requestId)
       reject(new Error(`IPC timeout cho ${action}.`))
-    }, 15_000)
+    }, timeoutMs)
 
     pending.set(requestId, { resolve: resolve as (value: unknown) => void, reject, timer })
-    bridge.sendMessage(JSON.stringify({ requestId, action, payload }))
+    try {
+      bridge.sendMessage(JSON.stringify({ requestId, action, payload }))
+    } catch (error) {
+      window.clearTimeout(timer)
+      pending.delete(requestId)
+      reject(error instanceof Error ? error : new Error('Không gửi được thông điệp IPC.'))
+    }
   })
 }

@@ -4,11 +4,23 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
+use std::io::Read;
+
 pub const KEY_LEN: usize = 32;
 pub const MAGIC: &[u8; 4] = b"PWV1";
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 const ZSTD_LEVEL: i32 = 3;
+const MAX_DECOMPRESSED_BYTES: usize = 256 * 1024 * 1024;
+
+fn zeroize_slice(buf: &mut [u8]) {
+    for byte in buf.iter_mut() {
+        unsafe {
+            std::ptr::write_volatile(byte, 0);
+        }
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
 
 #[derive(Debug, Error)]
 pub enum VaultError {
@@ -25,15 +37,17 @@ fn cipher_for(key: &[u8; KEY_LEN]) -> Result<Aes256Gcm, VaultError> {
 }
 
 pub fn compress_encrypt(plain: &[u8], key: &[u8; KEY_LEN]) -> Result<Vec<u8>, VaultError> {
-    let compressed = zstd::encode_all(plain, ZSTD_LEVEL).map_err(|e| VaultError::Io(e.to_string()))?;
+    let mut compressed = zstd::encode_all(plain, ZSTD_LEVEL).map_err(|e| VaultError::Io(e.to_string()))?;
     let cipher = cipher_for(key)?;
 
     let mut nonce_bytes = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut nonce_bytes);
 
-    let ciphertext = cipher
+    let ciphertext_result = cipher
         .encrypt(Nonce::from_slice(&nonce_bytes), compressed.as_ref())
-        .map_err(|e| VaultError::Crypto(e.to_string()))?;
+        .map_err(|e| VaultError::Crypto(e.to_string()));
+    zeroize_slice(&mut compressed);
+    let ciphertext = ciphertext_result?;
 
     let mut blob = Vec::with_capacity(MAGIC.len() + NONCE_LEN + ciphertext.len());
     blob.extend_from_slice(MAGIC);
@@ -51,11 +65,26 @@ pub fn decrypt_decompress(blob: &[u8], key: &[u8; KEY_LEN]) -> Result<Vec<u8>, V
     let ciphertext = &blob[MAGIC.len() + NONCE_LEN..];
 
     let cipher = cipher_for(key)?;
-    let compressed = cipher
+    let mut compressed = cipher
         .decrypt(nonce, ciphertext)
         .map_err(|_| VaultError::InvalidBlob)?;
 
-    zstd::decode_all(compressed.as_slice()).map_err(|e| VaultError::Io(e.to_string()))
+    let decode_result = (|| -> Result<Vec<u8>, VaultError> {
+        let decoder = zstd::stream::read::Decoder::new(compressed.as_slice())
+            .map_err(|e| VaultError::Io(e.to_string()))?;
+        let mut out = Vec::new();
+        decoder
+            .take(MAX_DECOMPRESSED_BYTES as u64 + 1)
+            .read_to_end(&mut out)
+            .map_err(|e| VaultError::Io(e.to_string()))?;
+        if out.len() > MAX_DECOMPRESSED_BYTES {
+            zeroize_slice(&mut out);
+            return Err(VaultError::Io("decompressed payload exceeds maximum allowed size".into()));
+        }
+        Ok(out)
+    })();
+    zeroize_slice(&mut compressed);
+    decode_result
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {

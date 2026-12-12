@@ -2,19 +2,24 @@ using PersonalWorkspace.Domain.Enums;
 using Stateless;
 
 namespace PersonalWorkspace.Domain.StateMachines;
-
+public readonly record struct BudgetEvaluationResult(
+    BudgetState PreviousState,
+    BudgetState CurrentState,
+    decimal Ratio,
+    bool IsEscalated);
 public static class BudgetStateMachine
 {
+    
     private enum Trigger
     {
         Recalculate
     }
 
-    public static BudgetState Evaluate(BudgetState current, decimal spent, decimal limit)
+    public static BudgetEvaluationResult Evaluate(BudgetState current, decimal spent, decimal limit)
     {
         if (limit <= 0m)
         {
-            return BudgetState.Healthy;
+            return new BudgetEvaluationResult(current, BudgetState.Healthy, 0m, false);
         }
 
         var ratio = spent / limit;
@@ -38,6 +43,7 @@ public static class BudgetStateMachine
             machine.Fire(Trigger.Recalculate);
         }
 
-        return state;
+        var isEscalated = state > current;
+        return new BudgetEvaluationResult(current, state, ratio, isEscalated);
     }
 }

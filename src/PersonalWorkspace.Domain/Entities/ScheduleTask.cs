@@ -3,7 +3,7 @@ using PersonalWorkspace.Domain.Enums;
 using TaskStatus = PersonalWorkspace.Domain.Enums.TaskStatus;
 
 namespace PersonalWorkspace.Domain.Entities;
-
+// Lịch trình công việc
 public class ScheduleTask : BaseEntity
 {
     public string Title { get; set; } = string.Empty;
@@ -18,6 +18,8 @@ public class ScheduleTask : BaseEntity
     public Guid? ParentId { get; set; }
     public Guid? DocumentId { get; set; }
     public int? RemindMinutesBefore { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAt { get; set; }
 
     public ScheduleTask? Parent { get; set; }
     public VaultDocument? Document { get; set; }
