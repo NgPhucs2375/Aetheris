@@ -1,6 +1,7 @@
+// TransactionDto.cs
 using PersonalWorkspace.Domain.Enums;
 
-namespace PersonalWorkspace.Application.Transactions.Queries.GetTransactions;
+namespace PersonalWorkspace.Application.DTOs;
 
 public sealed record TransactionDto(
     Guid Id,
@@ -16,7 +17,7 @@ public sealed record TransactionDto(
     Guid? AttachmentDocId,
     string? DocumentTitle,
     bool IsRecurring,
-    string? RecurrenceUnit,
+    RecurrenceUnit? Unit,
     int? RecurrenceInterval,
     DateTime? NextDueDate,
     bool IsAdjustment);
