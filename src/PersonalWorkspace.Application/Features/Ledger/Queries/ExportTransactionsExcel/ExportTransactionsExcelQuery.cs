@@ -1,25 +1,14 @@
-using FluentValidation;
+// ExportTransactionsExcelQuery.cs
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.DTOs;
 using PersonalWorkspace.Domain.Enums;
 
 namespace PersonalWorkspace.Application.Ledger.Queries.ExportTransactionsExcel;
 
-public sealed record ExcelFileDto(string FileName, string Base64);
-
-public sealed record ExportTransactionsExcelQuery(int Year, int Month)
-    : IRequest<ExcelFileDto>;
-
-public sealed class ExportTransactionsExcelQueryValidator : AbstractValidator<ExportTransactionsExcelQuery>
-{
-    public ExportTransactionsExcelQueryValidator()
-    {
-        RuleFor(query => query.Year).InclusiveBetween(1900, 2200);
-        RuleFor(query => query.Month).InclusiveBetween(1, 12);
-    }
-}
+public sealed record ExportTransactionsExcelQuery(int Year, int Month) : IRequest<ExcelFileDto>;
 
 public sealed class ExportTransactionsExcelQueryHandler
     : IRequestHandler<ExportTransactionsExcelQuery, ExcelFileDto>
@@ -40,9 +29,8 @@ public sealed class ExportTransactionsExcelQueryHandler
 
         var transactions = await _context.Transactions
             .AsNoTracking()
-            .Include(transaction => transaction.Wallet)
-            .Include(transaction => transaction.Category)
-            .Where(transaction => transaction.TransactionDate >= from
+            .Where(transaction => !transaction.IsDeleted
+                                  && transaction.TransactionDate >= from
                                   && transaction.TransactionDate < to)
             .OrderBy(transaction => transaction.TransactionDate)
             .Select(transaction => new
@@ -55,7 +43,7 @@ public sealed class ExportTransactionsExcelQueryHandler
                 transaction.Amount,
                 transaction.Note,
                 transaction.IsRecurring,
-                transaction.RecurrenceUnit,
+                transaction.Unit,
                 RecurrenceInterval = transaction.RecurrenceInterval ?? 1,
                 transaction.IsAdjustment
             })
@@ -71,12 +59,12 @@ public sealed class ExportTransactionsExcelQueryHandler
         foreach (var transaction in transactions)
         {
             var recurrence = transaction.IsRecurring
-                ? (transaction.RecurrenceUnit switch
+                ? (transaction.Unit switch
                 {
-                    "daily" => "Hàng ngày",
-                    "weekly" => "Hàng tuần",
-                    "monthly" => "Hàng tháng",
-                    "yearly" => "Hàng năm",
+                    RecurrenceUnit.Daily => "Hàng ngày",
+                    RecurrenceUnit.Weekly => "Hàng tuần",
+                    RecurrenceUnit.Monthly => "Hàng tháng",
+                    RecurrenceUnit.Yearly => "Hàng năm",
                     _ => "Định kỳ"
                 }) + (transaction.RecurrenceInterval > 1 ? $" x{transaction.RecurrenceInterval}" : string.Empty)
                 : string.Empty;
@@ -104,9 +92,9 @@ public sealed class ExportTransactionsExcelQueryHandler
             .Where(transaction => transaction.Type == TransactionType.Expense)
             .Sum(transaction => transaction.Amount * RateFor(transaction.WalletCurrency));
 
-        rows.Add(Array.Empty<object?>());
-        rows.Add(new object?[] { string.Empty, string.Empty, string.Empty, string.Empty, income, "Tổng thu quy đổi VND trong tháng", string.Empty, string.Empty });
-        rows.Add(new object?[] { string.Empty, string.Empty, string.Empty, string.Empty, expense, "Tổng chi quy đổi VND trong tháng", string.Empty, string.Empty });
+        rows.Add([]);
+        rows.Add([string.Empty, string.Empty, string.Empty, string.Empty, income, "Tổng thu quy đổi VND trong tháng", string.Empty, string.Empty]);
+        rows.Add([string.Empty, string.Empty, string.Empty, string.Empty, expense, "Tổng chi quy đổi VND trong tháng", string.Empty, string.Empty]);
 
         var bytes = XlsxWriter.Build("Giao dich", headers, rows);
         var fileName = $"giao-dich-{request.Year:D4}-{request.Month:D2}.xlsx";

@@ -1,10 +1,9 @@
 using MediatR;
 using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.DTOs;
 
 namespace PersonalWorkspace.Application.Ledger.Queries.GetLedgerLockState;
-
-public sealed record LedgerLockStateDto(string? LockedMonth, DateTime? LockedUntil);
 
 public sealed record GetLedgerLockStateQuery : IRequest<LedgerLockStateDto>;
 
