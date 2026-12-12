@@ -46,7 +46,7 @@ public sealed class GetTaskDetailQueryHandler : IRequestHandler<GetTaskDetailQue
                            t.Document != null ? t.Document.Title : null,
                            t.RemindMinutesBefore,
                            t.Subtasks.Count(s => !s.IsDeleted),
-                           t.Subtasks.Count(s => !s.IsDeleted && s.Status == TaskStatus.Done)))
+                           t.Subtasks.Count(s => !s.IsDeleted && s.Status == TaskStatus.Completed)))
                        .FirstOrDefaultAsync(cancellationToken)
                    ?? throw new BusinessRuleException(
                        DomainErrorCode.EntityNotFound,

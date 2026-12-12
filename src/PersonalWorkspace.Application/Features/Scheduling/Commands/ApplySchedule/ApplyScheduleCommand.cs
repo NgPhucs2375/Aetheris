@@ -25,19 +25,14 @@ public sealed class ApplyScheduleCommandHandler : IRequestHandler<ApplyScheduleC
 
         foreach (var assignment in request.Assignments)
         {
-            if (!Guid.TryParse(assignment.TaskId, out var taskId))
-            {
-                continue;
-            }
-
-            if (assignment.EndMs <= assignment.StartMs)
+            if (assignment.ScheduledEndUtc <= assignment.ScheduledStartUtc)
             {
                 throw new BusinessRuleException(
                     DomainErrorCode.InvalidScheduleRange,
                     "Khung thời gian phân lịch không hợp lệ (thời gian kết thúc phải sau thời gian bắt đầu).");
             }
 
-            var task = await _context.ScheduleTasks.FindAsync([taskId], cancellationToken);
+            var task = await _context.ScheduleTasks.FindAsync([assignment.TaskId], cancellationToken);
             if (task is null || task.IsDeleted)
             {
                 continue;
@@ -46,8 +41,8 @@ public sealed class ApplyScheduleCommandHandler : IRequestHandler<ApplyScheduleC
             var machine = new TaskStateMachine(task.Status);
             machine.Schedule();
 
-            task.ScheduledStart = DateTimeOffset.FromUnixTimeMilliseconds(assignment.StartMs).LocalDateTime;
-            task.ScheduledEnd = DateTimeOffset.FromUnixTimeMilliseconds(assignment.EndMs).LocalDateTime;
+            task.ScheduledStart = DateTime.SpecifyKind(assignment.ScheduledStartUtc, DateTimeKind.Utc).ToLocalTime();
+            task.ScheduledEnd = DateTime.SpecifyKind(assignment.ScheduledEndUtc, DateTimeKind.Utc).ToLocalTime();
             task.Status = machine.State;
             scheduled++;
         }

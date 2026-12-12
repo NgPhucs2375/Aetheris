@@ -102,7 +102,7 @@ public sealed class GetScheduleTasksQueryHandler
                 t.Document != null ? t.Document.Title : null,
                 t.RemindMinutesBefore,
                 t.Subtasks.Count(s => !s.IsDeleted),
-                t.Subtasks.Count(s => !s.IsDeleted && s.Status == TaskStatus.Done)))
+                t.Subtasks.Count(s => !s.IsDeleted && s.Status == TaskStatus.Completed)))
             .ToListAsync(cancellationToken);
     }
 }

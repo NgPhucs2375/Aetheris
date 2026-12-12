@@ -1,12 +1,20 @@
+// GetTasksQuery.cs
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common.Interfaces;
-using PersonalWorkspace.Domain.StateMachines;
+using PersonalWorkspace.Application.DTOs;
+using PersonalWorkspace.Domain.Enums;
 using TaskStatus = PersonalWorkspace.Domain.Enums.TaskStatus;
 
 namespace PersonalWorkspace.Application.ScheduleTasks.Queries.GetTasks;
 
-public sealed record GetTasksQuery : IRequest<IReadOnlyList<TaskDto>>;
+public sealed record GetTasksQuery(
+    TaskStatus? Status = null,
+    TaskPriority? Priority = null,
+    DateTime? From = null,
+    DateTime? To = null,
+    Guid? ParentId = null,
+    string? Search = null) : IRequest<IReadOnlyList<TaskDto>>;
 
 public sealed class GetTasksQueryHandler : IRequestHandler<GetTasksQuery, IReadOnlyList<TaskDto>>
 {
@@ -21,53 +29,56 @@ public sealed class GetTasksQueryHandler : IRequestHandler<GetTasksQuery, IReadO
         GetTasksQuery request,
         CancellationToken cancellationToken)
     {
-        var tasks = await _context.ScheduleTasks
+        var query = _context.ScheduleTasks
+            .AsNoTracking()
+            .Where(task => !task.IsDeleted);
+
+        if (request.Status.HasValue)
+        {
+            query = query.Where(t => t.Status == request.Status.Value);
+        }
+
+        if (request.Priority.HasValue)
+        {
+            query = query.Where(t => t.Priority == request.Priority.Value);
+        }
+
+        if (request.ParentId.HasValue)
+        {
+            query = query.Where(t => t.ParentId == request.ParentId.Value);
+        }
+
+        if (request.From.HasValue)
+        {
+            query = query.Where(t =>
+                (t.ScheduledStart != null && t.ScheduledStart >= request.From.Value) ||
+                (t.DueDate != null && t.DueDate >= request.From.Value));
+        }
+
+        if (request.To.HasValue)
+        {
+            query = query.Where(t =>
+                (t.ScheduledStart != null && t.ScheduledStart <= request.To.Value) ||
+                (t.DueDate != null && t.DueDate <= request.To.Value));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var escaped = request.Search.Trim()
+                .Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal);
+            var pattern = $"%{escaped}%";
+
+            query = query.Where(t =>
+                EF.Functions.Like(t.Title, pattern, "\\") ||
+                (t.Description != null && EF.Functions.Like(t.Description, pattern, "\\")) ||
+                (t.Tags != null && EF.Functions.Like(t.Tags, pattern, "\\")));
+        }
+
+        return await query
             .OrderBy(task => task.ScheduledStart ?? DateTime.MaxValue)
             .ThenByDescending(task => task.Priority)
-            .ToListAsync(cancellationToken);
-
-        var now = DateTime.Now;
-        var changed = false;
-
-        foreach (var task in tasks)
-        {
-            if (task.DueDate is null
-                || task.DueDate.Value >= now
-                || task.Status is TaskStatus.Completed or TaskStatus.Cancelled or TaskStatus.Overdue)
-            {
-                continue;
-            }
-
-            // A task already rescheduled into a future slot stays Scheduled.
-            if (task.ScheduledEnd is not null && task.ScheduledEnd.Value > now)
-            {
-                continue;
-            }
-
-            var machine = new TaskStateMachine(task.Status);
-            machine.MarkOverdue();
-            task.Status = machine.State;
-            changed = true;
-        }
-
-        if (changed)
-        {
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-
-        var documentIds = tasks
-            .Where(task => task.DocumentId is not null)
-            .Select(task => task.DocumentId!.Value)
-            .Distinct()
-            .ToList();
-
-        var documentTitles = await _context.VaultDocuments
-            .AsNoTracking()
-            .Where(document => documentIds.Contains(document.Id))
-            .Select(document => new { document.Id, document.Title })
-            .ToDictionaryAsync(document => document.Id, document => document.Title, cancellationToken);
-
-        return tasks
             .Select(task => new TaskDto(
                 task.Id,
                 task.Title,
@@ -82,9 +93,9 @@ public sealed class GetTasksQueryHandler : IRequestHandler<GetTasksQuery, IReadO
                 task.ParentId,
                 task.DocumentId,
                 task.RemindMinutesBefore,
-                task.DocumentId is not null && documentTitles.TryGetValue(task.DocumentId.Value, out var title)
-                    ? title
-                    : null))
-            .ToList();
+                task.Document != null ? task.Document.Title : null,
+                task.Subtasks.Count(s => !s.IsDeleted),
+                task.Subtasks.Count(s => !s.IsDeleted && s.Status == TaskStatus.Completed)))
+            .ToListAsync(cancellationToken);
     }
 }

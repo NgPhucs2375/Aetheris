@@ -41,22 +41,22 @@ public sealed class GetScheduleOverviewQueryHandler
         var backlogCount = allTasks.Count(t => t.Status == TaskStatus.Backlog);
         var scheduledCount = allTasks.Count(t => t.Status == TaskStatus.Scheduled);
         var inProgressCount = allTasks.Count(t => t.Status == TaskStatus.InProgress);
-        var completedCount = allTasks.Count(t => t.Status == TaskStatus.Done);
+        var completedCount = allTasks.Count(t => t.Status == TaskStatus.Completed);
         var overdueCount = allTasks.Count(t => t.Status == TaskStatus.Overdue);
 
         var dueTodayCount = allTasks.Count(t =>
-            t.Status != TaskStatus.Done &&
+            t.Status != TaskStatus.Completed &&
             ((t.DueDate >= todayStart && t.DueDate < tomorrowStart) ||
              (t.ScheduledStart >= todayStart && t.ScheduledStart < tomorrowStart)));
 
         var remainingMinutes = allTasks
-            .Where(t => t.Status != TaskStatus.Done)
+            .Where(t => t.Status != TaskStatus.Completed)
             .Sum(t => t.EstimatedMinutes);
 
         var todayTasks = await _context.ScheduleTasks
             .AsNoTracking()
             .Where(t => !t.IsDeleted
-                        && t.Status != TaskStatus.Done
+                        && t.Status != TaskStatus.Completed
                         && ((t.ScheduledStart >= todayStart && t.ScheduledStart < tomorrowStart) ||
                             (t.DueDate >= todayStart && t.DueDate < tomorrowStart) ||
                             t.Status == TaskStatus.Overdue))
@@ -79,7 +79,7 @@ public sealed class GetScheduleOverviewQueryHandler
                 t.Document != null ? t.Document.Title : null,
                 t.RemindMinutesBefore,
                 t.Subtasks.Count(s => !s.IsDeleted),
-                t.Subtasks.Count(s => !s.IsDeleted && s.Status == TaskStatus.Done)))
+                t.Subtasks.Count(s => !s.IsDeleted && s.Status == TaskStatus.Completed)))
             .ToListAsync(cancellationToken);
 
         return new ScheduleOverviewDto(

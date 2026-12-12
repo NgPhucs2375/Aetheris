@@ -11,8 +11,8 @@ public sealed class ApplyScheduleCommandValidator : AbstractValidator<ApplySched
         RuleForEach(x => x.Assignments).ChildRules(assignment =>
         {
             assignment.RuleFor(a => a.TaskId).NotEmpty();
-            assignment.RuleFor(a => a.EndMs)
-                .GreaterThan(a => a.StartMs)
+            assignment.RuleFor(a => a.ScheduledEndUtc)
+                .GreaterThan(a => a.ScheduledStartUtc)
                 .WithMessage("Thời điểm kết thúc lịch phải lớn hơn thời điểm bắt đầu.");
         });
     }

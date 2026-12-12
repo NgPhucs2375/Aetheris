@@ -1,3 +1,4 @@
+// CreateTaskCommandValidator.cs
 using FluentValidation;
 
 namespace PersonalWorkspace.Application.ScheduleTasks.Commands.CreateTask;
@@ -7,17 +8,20 @@ public sealed class CreateTaskCommandValidator : AbstractValidator<CreateTaskCom
     public CreateTaskCommandValidator()
     {
         RuleFor(command => command.Title).NotEmpty().MaximumLength(200);
-        RuleFor(command => command.Description).MaximumLength(2000);
+        RuleFor(command => command.Description)
+            .MaximumLength(4000)
+            .When(command => command.Description is not null);
         RuleFor(command => command.Priority).IsInEnum();
-        RuleFor(command => command.EstimatedMinutes).GreaterThan(0).LessThanOrEqualTo(24 * 60);
-        RuleFor(command => command.Tags).MaximumLength(500);
+        RuleFor(command => command.EstimatedMinutes).InclusiveBetween(1, 24 * 60);
+        RuleFor(command => command.Tags)
+            .MaximumLength(500)
+            .When(command => command.Tags is not null);
         RuleFor(command => command.RemindMinutesBefore)
             .InclusiveBetween(1, 7 * 24 * 60)
             .When(command => command.RemindMinutesBefore is not null);
-        RuleFor(command => command.ScheduledEnd)
-            .NotNull()
-            .When(command => command.ScheduledStart is not null)
-            .WithMessage("Chọn giờ kết thúc khi xếp lịch.");
+        RuleFor(command => command)
+            .Must(command => (command.ScheduledStart is null) == (command.ScheduledEnd is null))
+            .WithMessage("Thời gian bắt đầu và kết thúc phải đi cùng nhau.");
         RuleFor(command => command.ScheduledEnd)
             .GreaterThan(command => command.ScheduledStart)
             .When(command => command.ScheduledStart is not null && command.ScheduledEnd is not null)

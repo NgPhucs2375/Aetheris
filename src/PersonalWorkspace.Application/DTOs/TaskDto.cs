@@ -1,7 +1,7 @@
 using PersonalWorkspace.Domain.Enums;
 using TaskStatus = PersonalWorkspace.Domain.Enums.TaskStatus;
 
-namespace PersonalWorkspace.Application.ScheduleTasks.Queries.GetTasks;
+namespace PersonalWorkspace.Application.DTOs;
 
 public sealed record TaskDto(
     Guid Id,
@@ -17,4 +17,6 @@ public sealed record TaskDto(
     Guid? ParentId,
     Guid? DocumentId,
     int? RemindMinutesBefore,
-    string? DocumentTitle);
+    string? DocumentTitle,
+    int SubtaskCount,
+    int CompletedSubtaskCount);

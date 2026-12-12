@@ -39,7 +39,7 @@ public sealed class GetUpcomingRemindersQueryHandler
             .AsNoTracking()
             .Where(t => !t.IsDeleted
                         && t.RemindMinutesBefore != null
-                        && t.Status != TaskStatus.Done
+                        && t.Status != TaskStatus.Completed
                         && (t.ScheduledStart != null || t.DueDate != null))
             .Select(t => new
             {

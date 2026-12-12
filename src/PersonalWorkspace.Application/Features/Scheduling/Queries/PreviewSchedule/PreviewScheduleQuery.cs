@@ -1,18 +1,17 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.Common.Models;
 using PersonalWorkspace.Application.DTOs;
-using PersonalWorkspace.Domain.Entities;
-using PersonalWorkspace.Domain.Enums.Exceptions;
-using PersonalWorkspace.Domain.Exceptions;
 using TaskStatus = PersonalWorkspace.Domain.Enums.TaskStatus;
 
 namespace PersonalWorkspace.Application.Scheduling.Queries.PreviewSchedule;
 
-public sealed record PreviewScheduleQuery(int HorizonDays = 7) : IRequest<SchedulePreviewDto>;
+public sealed record PreviewScheduleQuery(
+    int HorizonDays = 7,
+    int MaxSearchMillis = 500) : IRequest<SchedulePreviewDto>;
 
 public sealed class PreviewScheduleQueryHandler
     : IRequestHandler<PreviewScheduleQuery, SchedulePreviewDto>
@@ -31,33 +30,25 @@ public sealed class PreviewScheduleQueryHandler
         _scheduler = scheduler;
     }
 
-    private sealed record WorkPeriod(string Start, string End);
-
-    private sealed record SchedulerAssignment(
-        [property: JsonPropertyName("task_id")] string TaskId,
-        [property: JsonPropertyName("block_id")] string BlockId,
-        [property: JsonPropertyName("start_ms")] long StartMs,
-        [property: JsonPropertyName("end_ms")] long EndMs);
-
-    private sealed record SchedulerResult(
-        [property: JsonPropertyName("assignments")] List<SchedulerAssignment> Assignments,
-        [property: JsonPropertyName("unassigned")] List<string> Unassigned);
-
     public async Task<SchedulePreviewDto> Handle(
         PreviewScheduleQuery request,
         CancellationToken cancellationToken)
     {
-        var backlogTasks = await _context.ScheduleTasks
+        var activeTasks = await _context.ScheduleTasks
             .AsNoTracking()
             .Where(task => !task.IsDeleted
-                           && (task.Status == TaskStatus.Backlog || task.Status == TaskStatus.Overdue))
+                           && task.Status != TaskStatus.Completed
+                           && task.Status != TaskStatus.Cancelled)
             .OrderByDescending(task => task.Priority)
             .ThenBy(task => task.DueDate)
             .ToListAsync(cancellationToken);
 
-        if (backlogTasks.Count == 0)
+        var hasUnscheduledTasks = activeTasks.Any(t =>
+            t.Status == TaskStatus.Backlog || t.Status == TaskStatus.Overdue);
+
+        if (!hasUnscheduledTasks)
         {
-            return new SchedulePreviewDto([], []);
+            return new SchedulePreviewDto(true, [], [], null);
         }
 
         var workHoursSetting = await _context.SystemSettings.FindAsync(["WorkHoursJson"], cancellationToken);
@@ -65,152 +56,75 @@ public sealed class PreviewScheduleQueryHandler
             ? configured
             : WorkspaceSettings.DefaultWorkHoursJson;
 
-        var periods = DeserializePeriods(workHoursJson);
-        var busyTasks = await _context.ScheduleTasks
-            .AsNoTracking()
-            .Where(task => !task.IsDeleted
-                           && (task.Status == TaskStatus.Scheduled || task.Status == TaskStatus.InProgress)
-                           && task.ScheduledStart != null
-                           && task.ScheduledEnd != null)
-            .ToListAsync(cancellationToken);
+        var workHours = DeserializeWorkHours(workHoursJson);
 
+        var rangeStartUtc = DateTime.UtcNow;
         var horizonDays = Math.Clamp(request.HorizonDays, 1, 30);
-        var blocks = BuildFreeBlocks(periods, busyTasks, horizonDays);
+        var rangeEndUtc = DateTime.SpecifyKind(
+            DateTime.Today.AddDays(horizonDays),
+            DateTimeKind.Local).ToUniversalTime();
 
-        var requestJson = JsonSerializer.Serialize(new
+        var taskItems = activeTasks.Select(task =>
         {
-            tasks = backlogTasks.Select(task => new
-            {
-                id = task.Id.ToString(),
-                estimated_minutes = task.EstimatedMinutes,
-                priority = (int)task.Priority,
-                deadline_ms = task.DueDate is null
-                    ? (long?)null
-                    : new DateTimeOffset(task.DueDate.Value).ToUnixTimeMilliseconds()
-            }),
-            blocks = blocks.Select(block => new
-            {
-                id = block.Id,
-                start_ms = block.StartMs,
-                end_ms = block.EndMs
-            })
-        });
+            var isFixed = (task.Status == TaskStatus.Scheduled || task.Status == TaskStatus.InProgress)
+                          && task.ScheduledStart.HasValue
+                          && task.ScheduledEnd.HasValue;
 
-        var resultJson = _scheduler.ScheduleJson(requestJson);
-        var result = JsonSerializer.Deserialize<SchedulerResult>(resultJson)
-                     ?? throw new BusinessRuleException(
-                         DomainErrorCode.InvalidScheduleRange,
-                         "Bộ lập lịch trả về dữ liệu không hợp lệ.");
+            return new SchedulableTaskItem(
+                task.Id,
+                task.Priority,
+                task.EstimatedMinutes,
+                ToUtc(task.DueDate),
+                isFixed ? ToUtc(task.ScheduledStart) : null,
+                isFixed ? ToUtc(task.ScheduledEnd) : null);
+        }).ToList();
+
+        var solverRequest = new ScheduleSolverRequest(
+            taskItems,
+            workHours,
+            rangeStartUtc,
+            rangeEndUtc,
+            Math.Clamp(request.MaxSearchMillis, 50, 5000));
+
+        var result = _scheduler.Solve(solverRequest);
 
         return new SchedulePreviewDto(
+            result.Success,
             result.Assignments
-                .Select(assignment => new ScheduleAssignmentDto(
-                    assignment.TaskId,
-                    assignment.BlockId,
-                    assignment.StartMs,
-                    assignment.EndMs))
+                .Select(a => new ScheduleAssignmentDto(
+                    a.TaskId,
+                    a.ScheduledStartUtc,
+                    a.ScheduledEndUtc))
                 .ToList(),
-            result.Unassigned);
+            result.UnscheduledTaskIds,
+            result.WarningMessage);
     }
 
-    private static List<WorkPeriod> DeserializePeriods(string json)
+    private static DateTime? ToUtc(DateTime? value)
+    {
+        if (!value.HasValue)
+        {
+            return null;
+        }
+
+        return value.Value.Kind switch
+        {
+            DateTimeKind.Utc => value.Value,
+            DateTimeKind.Local => value.Value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value.Value, DateTimeKind.Local).ToUniversalTime()
+        };
+    }
+
+    private static List<WorkHourSlot> DeserializeWorkHours(string json)
     {
         try
         {
-            return JsonSerializer.Deserialize<List<WorkPeriod>>(json, WorkHoursOptions) ?? [];
+            return JsonSerializer.Deserialize<List<WorkHourSlot>>(json, WorkHoursOptions) ?? [];
         }
         catch (JsonException)
         {
-            return JsonSerializer.Deserialize<List<WorkPeriod>>(
+            return JsonSerializer.Deserialize<List<WorkHourSlot>>(
                 WorkspaceSettings.DefaultWorkHoursJson, WorkHoursOptions) ?? [];
         }
-    }
-
-    private static List<(string Id, long StartMs, long EndMs)> BuildFreeBlocks(
-        List<WorkPeriod> periods,
-        List<ScheduleTask> busyTasks,
-        int horizonDays)
-    {
-        var now = DateTime.Now;
-        var blocks = new List<(string Id, long StartMs, long EndMs)>();
-
-        for (var day = 0; day < horizonDays; day++)
-        {
-            var date = DateTime.Today.AddDays(day);
-            var busy = busyTasks
-                .Where(task => task.ScheduledStart!.Value.Date == date)
-                .Select(task => (Start: task.ScheduledStart!.Value, End: task.ScheduledEnd!.Value))
-                .OrderBy(interval => interval.Start)
-                .ToList();
-
-            foreach (var period in periods)
-            {
-                if (!TimeSpan.TryParse(period.Start, out var startTime)
-                    || !TimeSpan.TryParse(period.End, out var endTime))
-                {
-                    continue;
-                }
-
-                var periodStart = date + startTime;
-                var periodEnd = date + endTime;
-                if (day == 0 && periodStart < now)
-                {
-                    periodStart = now;
-                }
-
-                if (periodEnd <= periodStart)
-                {
-                    continue;
-                }
-
-                var cursor = periodStart;
-                foreach (var interval in busy)
-                {
-                    if (interval.End <= cursor)
-                    {
-                        continue;
-                    }
-
-                    if (interval.Start >= periodEnd)
-                    {
-                        break;
-                    }
-
-                    if (interval.Start > cursor)
-                    {
-                        AddBlock(blocks, day, cursor, interval.Start);
-                    }
-
-                    if (interval.End > cursor)
-                    {
-                        cursor = interval.End;
-                    }
-                }
-
-                if (cursor < periodEnd)
-                {
-                    AddBlock(blocks, day, cursor, periodEnd);
-                }
-            }
-        }
-
-        return blocks;
-    }
-
-    private static void AddBlock(
-        List<(string Id, long StartMs, long EndMs)> blocks,
-        int day,
-        DateTime start,
-        DateTime end)
-    {
-        if ((end - start).TotalMinutes < 1)
-        {
-            return;
-        }
-
-        blocks.Add((
-            $"d{day}-b{blocks.Count}",
-            new DateTimeOffset(start).ToUnixTimeMilliseconds(),
-            new DateTimeOffset(end).ToUnixTimeMilliseconds()));
     }
 }

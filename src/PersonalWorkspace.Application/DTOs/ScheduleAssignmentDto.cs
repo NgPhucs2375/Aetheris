@@ -1,12 +1,12 @@
-// ScheduleAssignmentDto.cs
 namespace PersonalWorkspace.Application.DTOs;
 
 public sealed record ScheduleAssignmentDto(
-    string TaskId,
-    string BlockId,
-    long StartMs,
-    long EndMs);
+    Guid TaskId,
+    DateTime ScheduledStartUtc,
+    DateTime ScheduledEndUtc);
 
 public sealed record SchedulePreviewDto(
+    bool Success,
     IReadOnlyList<ScheduleAssignmentDto> Assignments,
-    IReadOnlyList<string> Unassigned);
+    IReadOnlyList<Guid> UnscheduledTaskIds,
+    string? WarningMessage);
