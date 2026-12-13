@@ -1,6 +1,8 @@
-using FluentValidation;
+// UpdateGoalCommand.cs
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Domain.Enums.Exceptions;
 using PersonalWorkspace.Domain.Exceptions;
 
 namespace PersonalWorkspace.Application.Goals.Commands.UpdateGoal;
@@ -11,19 +13,6 @@ public sealed record UpdateGoalCommand(
     decimal TargetAmount,
     decimal CurrentAmount,
     DateTime? Deadline) : IRequest<Unit>;
-
-public sealed class UpdateGoalCommandValidator : AbstractValidator<UpdateGoalCommand>
-{
-    public UpdateGoalCommandValidator()
-    {
-        RuleFor(command => command.Id).NotEmpty();
-        RuleFor(command => command.Name).NotEmpty().MaximumLength(200);
-        RuleFor(command => command.TargetAmount).GreaterThan(0);
-        RuleFor(command => command.CurrentAmount).GreaterThanOrEqualTo(0);
-    }
-}
-
-public sealed record DeleteGoalCommand(Guid Id) : IRequest<Unit>;
 
 public sealed class UpdateGoalCommandHandler : IRequestHandler<UpdateGoalCommand, Unit>
 {
@@ -37,40 +26,30 @@ public sealed class UpdateGoalCommandHandler : IRequestHandler<UpdateGoalCommand
     public async Task<Unit> Handle(UpdateGoalCommand request, CancellationToken cancellationToken)
     {
         var goal = await _context.Goals.FindAsync([request.Id], cancellationToken)
-                   ?? throw new DomainException("Mục tiêu không tồn tại.");
+                   ?? throw new BusinessRuleException(
+                       DomainErrorCode.EntityNotFound,
+                       "Mục tiêu không tồn tại.");
 
-        if (request.TargetAmount <= 0 || request.CurrentAmount < 0 || request.CurrentAmount > request.TargetAmount)
+        var normalizedName = request.Name.Trim();
+        var otherNames = await _context.Goals
+            .AsNoTracking()
+            .Where(g => g.Id != request.Id)
+            .Select(g => g.Name)
+            .ToListAsync(cancellationToken);
+
+        if (otherNames.Any(n => string.Equals(n, normalizedName, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new DomainException("Số tiền không hợp lệ.");
+            throw new BusinessRuleException(
+                DomainErrorCode.DuplicateEntity,
+                $"Mục tiêu '{normalizedName}' đã tồn tại.");
         }
 
-        goal.Name = request.Name.Trim();
+        goal.Name = normalizedName;
         goal.TargetAmount = request.TargetAmount;
         goal.CurrentAmount = request.CurrentAmount;
         goal.Deadline = request.Deadline;
 
         await _context.SaveChangesAsync(cancellationToken);
-        return Unit.Value;
-    }
-}
-
-public sealed class DeleteGoalCommandHandler : IRequestHandler<DeleteGoalCommand, Unit>
-{
-    private readonly IApplicationDbContext _context;
-
-    public DeleteGoalCommandHandler(IApplicationDbContext context)
-    {
-        _context = context;
-    }
-
-    public async Task<Unit> Handle(DeleteGoalCommand request, CancellationToken cancellationToken)
-    {
-        var goal = await _context.Goals.FindAsync([request.Id], cancellationToken)
-                   ?? throw new DomainException("Mục tiêu không tồn tại.");
-
-        _context.Goals.Remove(goal);
-        await _context.SaveChangesAsync(cancellationToken);
-
         return Unit.Value;
     }
 }

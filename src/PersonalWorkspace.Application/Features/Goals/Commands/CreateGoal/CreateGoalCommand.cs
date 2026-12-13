@@ -1,7 +1,9 @@
-using FluentValidation;
+// CreateGoalCommand.cs
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Domain.Entities;
+using PersonalWorkspace.Domain.Enums.Exceptions;
 using PersonalWorkspace.Domain.Exceptions;
 
 namespace PersonalWorkspace.Application.Goals.Commands.CreateGoal;
@@ -11,19 +13,6 @@ public sealed record CreateGoalCommand(
     decimal TargetAmount,
     decimal CurrentAmount,
     DateTime? Deadline) : IRequest<Guid>;
-
-public sealed class CreateGoalCommandValidator : AbstractValidator<CreateGoalCommand>
-{
-    public CreateGoalCommandValidator()
-    {
-        RuleFor(command => command.Name).NotEmpty().MaximumLength(200);
-        RuleFor(command => command.TargetAmount).GreaterThan(0);
-        RuleFor(command => command.CurrentAmount).GreaterThanOrEqualTo(0);
-        RuleFor(command => command)
-            .Must(command => command.CurrentAmount <= command.TargetAmount)
-            .WithMessage("Số tiền đã tiết kiệm không thể vượt mục tiêu.");
-    }
-}
 
 public sealed class CreateGoalCommandHandler : IRequestHandler<CreateGoalCommand, Guid>
 {
@@ -36,12 +25,26 @@ public sealed class CreateGoalCommandHandler : IRequestHandler<CreateGoalCommand
 
     public async Task<Guid> Handle(CreateGoalCommand request, CancellationToken cancellationToken)
     {
+        var normalizedName = request.Name.Trim();
+        var existingNames = await _context.Goals
+            .AsNoTracking()
+            .Select(g => g.Name)
+            .ToListAsync(cancellationToken);
+
+        if (existingNames.Any(n => string.Equals(n, normalizedName, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BusinessRuleException(
+                DomainErrorCode.DuplicateEntity,
+                $"Mục tiêu '{normalizedName}' đã tồn tại.");
+        }
+
         var goal = new Goal
         {
-            Name = request.Name.Trim(),
+            Name = normalizedName,
             TargetAmount = request.TargetAmount,
             CurrentAmount = request.CurrentAmount,
-            Deadline = request.Deadline
+            Deadline = request.Deadline,
+            CreatedAt = DateTime.UtcNow
         };
 
         _context.Goals.Add(goal);
