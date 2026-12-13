@@ -19,12 +19,7 @@ public sealed class RestoreBackupCommandHandler : IRequestHandler<RestoreBackupC
 
     public async Task Handle(RestoreBackupCommand request, CancellationToken cancellationToken)
     {
-        var vaultRoot = await WorkspaceSettings.GetOrDefaultAsync(
-            _context,
-            "VaultRootPath",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PersonalVault"),
-            cancellationToken);
-
+        var vaultRoot = await WorkspaceSettings.GetVaultRootPathAsync(_context, cancellationToken);
         await _backup.RestoreSnapshotAsync(request.ZipFilePath, vaultRoot, cancellationToken);
     }
 }

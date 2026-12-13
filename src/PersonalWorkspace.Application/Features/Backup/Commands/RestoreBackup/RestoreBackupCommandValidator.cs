@@ -7,6 +7,7 @@ public sealed class RestoreBackupCommandValidator : AbstractValidator<RestoreBac
     public RestoreBackupCommandValidator()
     {
         RuleFor(x => x.ZipFilePath)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Đường dẫn file sao lưu không được để trống.")
             .Must(path => Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase))
             .WithMessage("File sao lưu bắt buộc phải có định dạng .zip.")
