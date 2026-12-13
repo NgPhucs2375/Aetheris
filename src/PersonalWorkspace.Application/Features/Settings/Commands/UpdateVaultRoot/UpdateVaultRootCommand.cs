@@ -1,10 +1,16 @@
+// UpdateVaultRootCommand.cs
 using MediatR;
 using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.DTOs;
 using PersonalWorkspace.Domain.Entities;
+using PersonalWorkspace.Domain.Enums.Exceptions;
 using PersonalWorkspace.Domain.Exceptions;
 
-namespace PersonalWorkspace.Application.Settings;
+namespace PersonalWorkspace.Application.Settings.Commands.UpdateVaultRoot;
+
+public sealed record UpdateVaultRootCommand(string Path, bool MigrateExisting = true)
+    : IRequest<VaultRootUpdateResult>;
 
 public sealed class UpdateVaultRootCommandHandler
     : IRequestHandler<UpdateVaultRootCommand, VaultRootUpdateResult>
@@ -22,15 +28,12 @@ public sealed class UpdateVaultRootCommandHandler
         UpdateVaultRootCommand request,
         CancellationToken cancellationToken)
     {
-        var raw = request.Path?.Trim();
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            throw new DomainException("Chọn thư mục lưu Kho tài liệu.");
-        }
-
+        var raw = request.Path.Trim();
         if (!Path.IsPathFullyQualified(raw))
         {
-            throw new DomainException("Đường dẫn phải tuyệt đối, ví dụ D:\\AetherisVault.");
+            throw new BusinessRuleException(
+                DomainErrorCode.FileStorageError,
+                "Đường dẫn phải tuyệt đối, ví dụ D:\\AetherisVault.");
         }
 
         string newRoot;
@@ -40,7 +43,9 @@ public sealed class UpdateVaultRootCommandHandler
         }
         catch (Exception exception)
         {
-            throw new DomainException($"Đường dẫn không hợp lệ: {exception.Message}");
+            throw new BusinessRuleException(
+                DomainErrorCode.FileStorageError,
+                $"Đường dẫn không hợp lệ: {exception.Message}");
         }
 
         var oldRoot = await WorkspaceSettings.GetOrCreateAsync(
@@ -65,7 +70,9 @@ public sealed class UpdateVaultRootCommandHandler
         }
         catch (Exception exception)
         {
-            throw new DomainException($"Không tạo được thư mục {newRoot}: {exception.Message}");
+            throw new BusinessRuleException(
+                DomainErrorCode.FileStorageError,
+                $"Không tạo được thư mục {newRoot}: {exception.Message}");
         }
 
         var probePath = Path.Combine(newRoot, $".write-test-{Guid.NewGuid():N}");
@@ -76,7 +83,9 @@ public sealed class UpdateVaultRootCommandHandler
         }
         catch (Exception exception)
         {
-            throw new DomainException($"Thư mục {newRoot} không ghi được: {exception.Message}");
+            throw new BusinessRuleException(
+                DomainErrorCode.FileStorageError,
+                $"Thư mục {newRoot} không ghi được: {exception.Message}");
         }
 
         var migrated = 0;
@@ -92,7 +101,8 @@ public sealed class UpdateVaultRootCommandHandler
                 }
                 catch (Exception exception)
                 {
-                    throw new DomainException(
+                    throw new BusinessRuleException(
+                        DomainErrorCode.FileStorageError,
                         $"Không chuyển được {Path.GetFileName(sourceFile)}: {exception.Message}");
                 }
             }

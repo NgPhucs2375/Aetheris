@@ -2,8 +2,11 @@ using System.Text.Json;
 using MediatR;
 using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.DTOs;
 
-namespace PersonalWorkspace.Application.Settings;
+namespace PersonalWorkspace.Application.Settings.Queries.GetSettings;
+
+public sealed record GetSettingsQuery : IRequest<SettingsDto>;
 
 public sealed class GetSettingsQueryHandler : IRequestHandler<GetSettingsQuery, SettingsDto>
 {
@@ -18,24 +21,18 @@ public sealed class GetSettingsQueryHandler : IRequestHandler<GetSettingsQuery, 
 
     public async Task<SettingsDto> Handle(GetSettingsQuery request, CancellationToken cancellationToken)
     {
-        var workHoursJson = await WorkspaceSettings.GetOrCreateAsync(
-            _context,
-            "WorkHoursJson",
-            () => WorkspaceSettings.DefaultWorkHoursJson,
-            cancellationToken);
+        var workHoursSetting = await _context.SystemSettings.FindAsync(["WorkHoursJson"], cancellationToken);
+        var workHoursJson = workHoursSetting?.Value is { Length: > 0 } configuredHours
+            ? configuredHours
+            : WorkspaceSettings.DefaultWorkHoursJson;
 
-        var vaultRoot = await WorkspaceSettings.GetOrCreateAsync(
-            _context,
-            "VaultRootPath",
-            () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PersonalVault"),
-            cancellationToken);
+        var vaultRootSetting = await _context.SystemSettings.FindAsync(["VaultRootPath"], cancellationToken);
+        var vaultRoot = vaultRootSetting?.Value is { Length: > 0 } configuredRoot
+            ? configuredRoot
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PersonalVault");
 
-        var autoLockRaw = await WorkspaceSettings.GetOrCreateAsync(
-            _context,
-            "VaultAutoLockMinutes",
-            () => "10",
-            cancellationToken);
-        var autoLockMinutes = int.TryParse(autoLockRaw, out var parsedAutoLock)
+        var autoLockSetting = await _context.SystemSettings.FindAsync(["VaultAutoLockMinutes"], cancellationToken);
+        var autoLockMinutes = int.TryParse(autoLockSetting?.Value, out var parsedAutoLock)
             ? Math.Clamp(parsedAutoLock, 1, 120)
             : 10;
 

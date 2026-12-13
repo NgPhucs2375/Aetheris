@@ -2,13 +2,15 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.DTOs;
 using PersonalWorkspace.Domain.Enums;
 using PersonalWorkspace.Domain.StateMachines;
 using TaskStatus = PersonalWorkspace.Domain.Enums.TaskStatus;
 
 namespace PersonalWorkspace.Application.Dashboard.Queries.GetDashboardSummary;
 
-public sealed record GetDashboardSummaryQuery : IRequest<DashboardSummaryDto>;
+public sealed record GetDashboardSummaryQuery(int? Year = null, int? Month = null)
+    : IRequest<DashboardSummaryDto>;
 
 public sealed class GetDashboardSummaryQueryHandler
     : IRequestHandler<GetDashboardSummaryQuery, DashboardSummaryDto>
@@ -25,12 +27,15 @@ public sealed class GetDashboardSummaryQueryHandler
         CancellationToken cancellationToken)
     {
         var now = DateTime.Now;
-        var monthStart = new DateTime(now.Year, now.Month, 1);
+        var targetYear = request.Year ?? now.Year;
+        var targetMonth = request.Month ?? now.Month;
+        var monthStart = new DateTime(targetYear, targetMonth, 1);
         var monthEnd = monthStart.AddMonths(1);
 
         var monthTransactions = await _context.Transactions
             .AsNoTracking()
-            .Where(transaction => transaction.TransactionDate >= monthStart
+            .Where(transaction => !transaction.IsDeleted
+                                  && transaction.TransactionDate >= monthStart
                                   && transaction.TransactionDate < monthEnd)
             .Select(transaction => new
             {
@@ -58,24 +63,40 @@ public sealed class GetDashboardSummaryQueryHandler
             .Where(transaction => transaction.Type == TransactionType.Expense)
             .Sum(transaction => transaction.Amount * walletRates.GetValueOrDefault(transaction.WalletId, 1m));
 
-        var balances = allWallets.Where(wallet => !wallet.IsArchived).ToList();
-        var walletTotalVnd = balances.Sum(wallet => wallet.Balance * RateFor(wallet.Currency));
+        var activeWallets = allWallets.Where(wallet => !wallet.IsArchived).ToList();
+        var walletTotalVnd = activeWallets.Sum(wallet => wallet.Balance * RateFor(wallet.Currency));
 
         var vaultCount = await _context.VaultDocuments
             .AsNoTracking()
             .CountAsync(document => document.Status != DocumentStatus.Purged, cancellationToken);
 
-        var activeTaskCount = await _context.ScheduleTasks
+        var tasks = await _context.ScheduleTasks
             .AsNoTracking()
-            .CountAsync(
-                task => task.Status == TaskStatus.Scheduled || task.Status == TaskStatus.InProgress,
-                cancellationToken);
+            .Where(task => !task.IsDeleted)
+            .Select(task => task.Status)
+            .ToListAsync(cancellationToken);
+
+        var activeTaskCount = tasks.Count(status =>
+            status is TaskStatus.Scheduled or TaskStatus.InProgress);
+        var overdueTaskCount = tasks.Count(status => status == TaskStatus.Overdue);
+
+        var goals = await _context.Goals
+            .AsNoTracking()
+            .Select(goal => new { goal.TargetAmount, goal.CurrentAmount })
+            .ToListAsync(cancellationToken);
+
+        var activeGoalCount = goals.Count(g => g.CurrentAmount < g.TargetAmount);
+        var totalGoalTarget = goals.Sum(g => g.TargetAmount);
+        var totalGoalSaved = goals.Sum(g => g.CurrentAmount);
+        var overallGoalProgress = totalGoalTarget > 0m
+            ? Math.Min(100m, Math.Round(totalGoalSaved * 100m / totalGoalTarget, 1))
+            : 0m;
 
         var limitedCategories = await _context.Categories
             .AsNoTracking()
             .Where(category => category.Type == TransactionType.Expense
                                && category.MonthlyLimit != null
-                               && category.MonthlyLimit > 0)
+                               && category.MonthlyLimit > 0m)
             .ToListAsync(cancellationToken);
 
         var expenseByCategory = monthTransactions
@@ -88,24 +109,33 @@ public sealed class GetDashboardSummaryQueryHandler
         var alerts = limitedCategories
             .Select(category =>
             {
+                var limit = category.MonthlyLimit!.Value;
                 var spent = expenseByCategory.GetValueOrDefault(category.Id);
+                var evaluation = BudgetStateMachine.Evaluate(BudgetState.Healthy, spent, limit);
+
                 return new BudgetAlertDto(
                     category.Id,
                     category.Name,
-                    category.MonthlyLimit!.Value,
+                    limit,
                     spent,
-                    BudgetStateMachine.Evaluate(BudgetState.Healthy, spent, category.MonthlyLimit!.Value));
+                    Math.Round(evaluation.Ratio * 100m, 1),
+                    evaluation.CurrentState);
             })
             .OrderByDescending(alert => alert.Status)
+            .ThenByDescending(alert => alert.RatioPercent)
             .ToList();
 
         return new DashboardSummaryDto(
             income,
             expense,
-            balances.Sum(wallet => wallet.Balance),
+            income - expense,
+            activeWallets.Sum(wallet => wallet.Balance),
             walletTotalVnd,
             vaultCount,
             activeTaskCount,
+            overdueTaskCount,
+            activeGoalCount,
+            overallGoalProgress,
             alerts);
     }
 }

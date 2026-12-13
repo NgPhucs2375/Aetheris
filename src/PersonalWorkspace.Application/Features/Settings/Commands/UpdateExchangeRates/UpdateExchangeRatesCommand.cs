@@ -1,10 +1,13 @@
+// UpdateExchangeRatesCommand.cs
 using System.Text.Json;
 using MediatR;
-using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Application.DTOs;
 using PersonalWorkspace.Domain.Entities;
 
-namespace PersonalWorkspace.Application.Settings;
+namespace PersonalWorkspace.Application.Settings.Commands.UpdateExchangeRates;
+
+public sealed record UpdateExchangeRatesCommand(IReadOnlyList<ExchangeRateDto> Rates) : IRequest<Unit>;
 
 public sealed class UpdateExchangeRatesCommandHandler
     : IRequestHandler<UpdateExchangeRatesCommand, Unit>
@@ -18,13 +21,17 @@ public sealed class UpdateExchangeRatesCommandHandler
 
     public async Task<Unit> Handle(UpdateExchangeRatesCommand request, CancellationToken cancellationToken)
     {
-        var rates = request.Rates
-            .Where(rate => !string.IsNullOrWhiteSpace(rate.Currency)
-                           && !rate.Currency.Equals("VND", StringComparison.OrdinalIgnoreCase)
-                           && rate.RateToVnd > 0)
-            .ToDictionary(
-                rate => rate.Currency.Trim().ToUpperInvariant(),
-                rate => rate.RateToVnd);
+        var rates = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rate in request.Rates)
+        {
+            var code = rate.Currency.Trim().ToUpperInvariant();
+            if (code == "VND" || rate.RateToVnd <= 0m)
+            {
+                continue;
+            }
+
+            rates[code] = rate.RateToVnd;
+        }
 
         var json = JsonSerializer.Serialize(rates);
 
