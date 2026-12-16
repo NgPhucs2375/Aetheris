@@ -26,6 +26,7 @@ using PersonalWorkspace.Application.Ledger.Commands.SetLedgerLock;
 using PersonalWorkspace.Application.Ledger.Queries.ExportTransactionsExcel;
 using PersonalWorkspace.Application.Ledger.Queries.GetLedgerLockState;
 using PersonalWorkspace.Application.Ledger.Queries.GetLedgerMonthlySummary;
+using PersonalWorkspace.Application.Features.Licensing;
 using PersonalWorkspace.Application.Templates.Commands.ApplyLedgerBatchTemplates;
 using PersonalWorkspace.Application.Templates.Commands.ApplyLedgerTemplate;
 using PersonalWorkspace.Application.Templates.Commands.CreateLedgerTemplate;
@@ -197,6 +198,15 @@ internal static class WebMessageRouter
                     appVersion = typeof(WebMessageRouter).Assembly.GetName().Version?.ToString(3) ?? "1.2.0",
                     logDirectory = AppLogger.LogDirectory
                 };
+
+            case "license.status":
+                return await mediator.Send(new GetLicenseStatusQuery());
+
+            case "license.activate":
+                return await mediator.Send(new ActivateLicenseCommand(Payload<ActivateLicensePayload>(payloadJson).LicenseKey));
+
+            case "license.deactivate":
+                return await mediator.Send(new DeactivateLicenseCommand());
 
             case "dashboard.init":
                 return await mediator.Send(new InitializeDashboardSessionCommand());
@@ -877,6 +887,8 @@ internal static class WebMessageRouter
         int? Month);
 
     private sealed record PasswordPayload(string Password);
+
+    private sealed record ActivateLicensePayload(string LicenseKey);
 
     private sealed record ChangePasswordPayload(string CurrentPassword, string NewPassword);
 

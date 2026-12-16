@@ -13,6 +13,7 @@ import {
   Modal,
   Row,
   Space,
+  Tag,
   TimePicker,
   Typography,
 } from 'antd'
@@ -25,7 +26,7 @@ import {
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
-import { api, formatBytes, type BackupManifestDto, type ExchangeRateDto, type SystemDiagnosticsDto, type WorkPeriod } from '../api'
+import { api, formatBytes, type BackupManifestDto, type ExchangeRateDto, type LicenseStatusDto, type SystemDiagnosticsDto, type WorkPeriod } from '../api'
 import { PageHeader } from '../components/PageHeader'
 
 interface PeriodFormValues {
@@ -58,6 +59,9 @@ export function SettingsPage() {
   const [coreVersion, setCoreVersion] = useState('…')
   const [appVersion, setAppVersion] = useState('1.2.0')
   const [logDirectory, setLogDirectory] = useState<string | null>(null)
+  const [licenseStatus, setLicenseStatus] = useState<LicenseStatusDto | null>(null)
+  const [licenseKeyInput, setLicenseKeyInput] = useState('')
+  const [activatingLicense, setActivatingLicense] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savingRates, setSavingRates] = useState(false)
   const [exchangeRates, setExchangeRates] = useState<ExchangeRateDto[]>([])
@@ -102,7 +106,40 @@ export function SettingsPage() {
     api.systemDiagnostics().then(setDiagnostics).catch((reason: unknown) =>
       message.error(reason instanceof Error ? reason.message : 'Không tải được chẩn đoán hệ thống.'),
     )
+    api.licenseStatus().then(setLicenseStatus).catch(() => undefined)
   }, [form, message, ratesForm])
+
+  const activateLicense = async () => {
+    const trimmed = licenseKeyInput.trim()
+    if (!trimmed) {
+      message.warning('Vui lòng nhập mã bản quyền (License Key).')
+      return
+    }
+    setActivatingLicense(true)
+    try {
+      const updated = await api.activateLicense(trimmed)
+      setLicenseStatus(updated)
+      setLicenseKeyInput('')
+      message.success(updated.statusLabel)
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không kích hoạt được bản quyền.')
+    } finally {
+      setActivatingLicense(false)
+    }
+  }
+
+  const deactivateLicense = async () => {
+    setActivatingLicense(true)
+    try {
+      const updated = await api.deactivateLicense()
+      setLicenseStatus(updated)
+      message.info('Đã gỡ mã bản quyền khỏi thiết bị này.')
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : 'Không gỡ được bản quyền.')
+    } finally {
+      setActivatingLicense(false)
+    }
+  }
 
   const saveWorkHours = async (values: { periods: PeriodFormValues[] }) => {
     const periods: WorkPeriod[] = values.periods.map((period) => ({
@@ -485,6 +522,47 @@ export function SettingsPage() {
                       Khôi phục bản sao lưu này…
                     </Button>
                   </Card>
+                )}
+              </Space>
+            </Card>
+
+            <Card title="Bản quyền (License)">
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                <Space wrap>
+                  <Typography.Text>Trạng thái:</Typography.Text>
+                  {licenseStatus ? (
+                    <Tag color={licenseStatus.isLicensed ? 'success' : licenseStatus.isTrialActive ? 'processing' : 'warning'}>
+                      {licenseStatus.statusLabel}
+                    </Tag>
+                  ) : (
+                    <Tag>Đang kiểm tra…</Tag>
+                  )}
+                </Space>
+                {licenseStatus?.isLicensed ? (
+                  <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      Gói: <b>{licenseStatus.tier}</b> · Email: <b>{licenseStatus.licenseeEmail}</b>
+                      {licenseStatus.expiresAtUtc
+                        ? ` · Hết hạn: ${dayjs(licenseStatus.expiresAtUtc).format('DD/MM/YYYY')}`
+                        : ' · Vĩnh viễn'}
+                    </Typography.Text>
+                    <Button danger loading={activatingLicense} onClick={deactivateLicense}>
+                      Gỡ bản quyền khỏi máy này
+                    </Button>
+                  </Space>
+                ) : (
+                  <Space.Compact style={{ width: '100%' }}>
+                    <Input
+                      value={licenseKeyInput}
+                      onChange={(event) => setLicenseKeyInput(event.target.value)}
+                      placeholder="Dán mã bản quyền AETH-..."
+                      disabled={activatingLicense}
+                      onPressEnter={() => void activateLicense()}
+                    />
+                    <Button type="primary" loading={activatingLicense} onClick={() => void activateLicense()}>
+                      Kích hoạt
+                    </Button>
+                  </Space.Compact>
                 )}
               </Space>
             </Card>

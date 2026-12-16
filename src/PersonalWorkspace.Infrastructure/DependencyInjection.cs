@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Infrastructure.Backup;
+using PersonalWorkspace.Infrastructure.Licensing;
 using PersonalWorkspace.Infrastructure.Native;
 using PersonalWorkspace.Infrastructure.Persistence;
 
@@ -28,6 +29,8 @@ public static class DependencyInjection
 
         services.AddScoped<IApplicationDbContext>(provider =>
             provider.GetRequiredService<ApplicationDbContext>());
+
+        services.AddScoped<ILicenseService, LicenseService>();
 
         services.AddSingleton<IVaultCryptoService, VaultCryptoService>();
         services.AddSingleton<ISchedulerService, SchedulerService>();

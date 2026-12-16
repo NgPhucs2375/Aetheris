@@ -36,3 +36,6 @@ qa-shots/
 
 # Bản đóng gói
 release/
+
+# Khóa bí mật phát hành License (KHÔNG commit lên Git)
+secrets/

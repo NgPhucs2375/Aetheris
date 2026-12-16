@@ -318,6 +318,16 @@ export interface PingResult {
   logDirectory?: string
 }
 
+export interface LicenseStatusDto {
+  isLicensed: boolean
+  isTrialActive: boolean
+  trialDaysRemaining: number
+  licenseeEmail?: string | null
+  tier: string
+  expiresAtUtc?: string | null
+  statusLabel: string
+}
+
 export interface LedgerTemplateDto {
   id: string
   name: string
@@ -470,6 +480,10 @@ export interface TaskTagStatDto {
 
 export const api = {
   ping: () => invoke<PingResult>('system.ping'),
+  licenseStatus: () => invoke<LicenseStatusDto>('license.status'),
+  activateLicense: (licenseKey: string) =>
+    invoke<LicenseStatusDto>('license.activate', { licenseKey }),
+  deactivateLicense: () => invoke<LicenseStatusDto>('license.deactivate'),
   dashboard: () => invoke<DashboardSummaryDto>('dashboard.summary'),
   dashboardFocus: () => invoke<DashboardFocusDto>('dashboard.focus'),
   financialHealthPulse: () => invoke<unknown>('dashboard.pulse'),

@@ -37,5 +37,6 @@ public enum DomainErrorCode
 
     // 5000 - 5999: Phân hệ Hệ thống & Sao lưu (System & Backup)
     InvalidBackupArchive = 5001,   // Tệp sao lưu không hợp lệ, không thể giải nén hoặc kiểm tra toàn vẹn thất bại
-    FileStorageError = 5002        // Lỗi lưu trữ tệp vật lý trên ổ đĩa, ví dụ: không đủ quyền truy cập, không đủ dung lượng, hoặc lỗi I/O
+    FileStorageError = 5002,       // Lỗi lưu trữ tệp vật lý trên ổ đĩa, ví dụ: không đủ quyền truy cập, không đủ dung lượng, hoặc lỗi I/O
+    InvalidLicenseKey = 5003       // Mã bản quyền (License Key) không hợp lệ, sai chữ ký hoặc đã hết hạn
 }
