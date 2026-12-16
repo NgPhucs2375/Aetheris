@@ -190,7 +190,47 @@ public sealed class WalletRulesTests : IDisposable
         Assert.True(updated.Ok, string.Join("; ", updated.Errors));
 
         var summary = Call("dashboard.summary");
-        Assert.True(summary.Ok);
+        Assert.True(summary.Ok, string.Join("; ", summary.Errors));
         Assert.Equal(50_000m + 100m * 26000m, summary.Data.GetProperty("walletTotalVnd").GetDecimal());
+    }
+
+    [Fact]
+    public void CategorySpendingSummary_ConvertsForeignCurrencyToVnd()
+    {
+        var wallet = Call("wallets.create", new { name = "Ví USD", balance = 10m, currency = "USD" });
+        var walletId = IdOf(wallet.Data);
+        var category = Call("categories.create", new
+        {
+            name = "Chi phí USD",
+            type = 2,
+            monthlyLimit = 50_000m,
+            colorHex = "#FF6B6B"
+        });
+        var categoryId = IdOf(category.Data);
+        var now = DateTime.UtcNow;
+
+        var updatedRates = Call("settings.exchangerates.update", new
+        {
+            rates = new[] { new { currency = "USD", rateToVnd = 25_000m } }
+        });
+        Assert.True(updatedRates.Ok, string.Join("; ", updatedRates.Errors));
+
+        var transaction = Call("transactions.create", new
+        {
+            walletId,
+            categoryId,
+            amount = 2m,
+            type = 2,
+            transactionDate = new DateTime(now.Year, now.Month, 10, 12, 0, 0, DateTimeKind.Utc)
+        });
+        Assert.True(transaction.Ok, string.Join("; ", transaction.Errors));
+
+        var summary = Call("categories.spending", new { year = now.Year, month = now.Month });
+        Assert.True(summary.Ok, string.Join("; ", summary.Errors));
+        var categorySummary = summary.Data.EnumerateArray()
+            .Single(item => item.GetProperty("categoryId").GetGuid() == categoryId);
+
+        Assert.Equal(50_000m, categorySummary.GetProperty("actualSpent").GetDecimal());
+        Assert.Equal(100m, categorySummary.GetProperty("usagePercent").GetDecimal());
     }
 }

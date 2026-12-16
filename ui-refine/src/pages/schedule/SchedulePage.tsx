@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   App as AntApp,
   Button,
   Card,
+  Col,
   Input,
   Popconfirm,
+  Progress,
+  Row,
   Segmented,
   Select,
   Space,
+  Statistic,
   Table,
   Tag,
   Typography,
@@ -26,7 +30,10 @@ import {
   TaskPriorityLabel,
   TaskStatusColor,
   TaskStatusLabel,
+  type DailyTimeBlockingDto,
+  type ScheduleOverviewDto,
   type SchedulePreviewDto,
+  type TaskTagStatDto,
   type TaskDto,
 } from '../../api'
 import { PageHeader } from '../../components/PageHeader'
@@ -45,8 +52,12 @@ export function SchedulePage() {
   const { message } = AntApp.useApp()
 
   const [tasks, setTasks] = useState<TaskDto[]>([])
+  const [overview, setOverview] = useState<ScheduleOverviewDto | null>(null)
+  const [dailyTime, setDailyTime] = useState<DailyTimeBlockingDto | null>(null)
+  const [tagStats, setTagStats] = useState<TaskTagStatDto[]>([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<number | undefined>()
+  const [tagFilter, setTagFilter] = useState<string | undefined>()
 
   const [view, setView] = useState<ViewKey>('Bảng')
 
@@ -58,17 +69,31 @@ export function SchedulePage() {
   const [preview, setPreview] = useState<SchedulePreviewDto | null>(null)
   const [previewing, setPreviewing] = useState(false)
 
-  const fail = (reason: unknown) =>
-    message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+  const fail = useCallback(
+    (reason: unknown) => message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.'),
+    [message],
+  )
 
-  const load = () => {
-    api
-      .tasks()
-      .then(setTasks)
+  const load = useCallback(() => {
+    const now = new Date()
+    Promise.all([
+      api.tasks(),
+      api.scheduleOverview(),
+      api.dailyTimeBlocking(now.toISOString()),
+      api.taskTags(),
+    ])
+      .then(([taskList, scheduleSummary, timeBlocking, tags]) => {
+        setTasks(taskList)
+        setOverview(scheduleSummary)
+        setDailyTime(timeBlocking)
+        setTagStats(tags)
+      })
       .catch(fail)
-  }
+  }, [fail])
 
-  useEffect(load, [])
+  useEffect(() => {
+    load()
+  }, [load])
 
   const backlogCount = tasks.filter((task) => task.status === 1 || task.status === 5).length
 
@@ -82,13 +107,14 @@ export function SchedulePage() {
     const keyword = search.trim().toLowerCase()
     return tasks.filter((task) => {
       if (statusFilter !== undefined && task.status !== statusFilter) return false
+      if (tagFilter && !(task.tags ?? '').split(',').map((tag) => tag.trim()).includes(tagFilter)) return false
       if (!keyword) return true
       return (
         task.title.toLowerCase().includes(keyword) ||
         (task.description ?? '').toLowerCase().includes(keyword)
       )
     })
-  }, [tasks, search, statusFilter])
+  }, [tasks, search, statusFilter, tagFilter])
 
   const transition = async (id: string, action: string, successText: string) => {
     try {
@@ -196,6 +222,7 @@ export function SchedulePage() {
               type="text"
               size="small"
               icon={<EditOutlined />}
+              aria-label={`Sửa công việc ${record.title}`}
               onClick={() => {
                 setEditing(record)
                 setPresetDueDate(null)
@@ -235,7 +262,13 @@ export function SchedulePage() {
             okButtonProps={{ danger: true }}
             onConfirm={() => remove(record.id)}
           >
-            <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+            <Button
+              type="text"
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              aria-label={`Xóa công việc ${record.title}`}
+            />
           </Popconfirm>
         </Space>
       ),
@@ -281,6 +314,31 @@ export function SchedulePage() {
         ))}
       </Space>
 
+      {dailyTime && overview && (
+        <Card title="Năng lực & tải công việc hôm nay">
+          <Row gutter={[16, 16]}>
+            <Col xs={12} sm={8} md={6}>
+              <Statistic title="Đã xếp lịch" value={`${dailyTime.scheduledMinutes} phút`} />
+            </Col>
+            <Col xs={12} sm={8} md={6}>
+              <Statistic title="Thời gian trống" value={`${dailyTime.freeMinutes} phút`} />
+            </Col>
+            <Col xs={12} sm={8} md={6}>
+              <Statistic title="Đến hạn hôm nay" value={overview.dueTodayCount} />
+            </Col>
+            <Col xs={12} sm={8} md={6}>
+              <Statistic title="Ước tính còn lại" value={`${overview.totalEstimatedMinutesRemaining} phút`} />
+            </Col>
+          </Row>
+          <Progress
+            style={{ marginTop: 16 }}
+            percent={Math.round(dailyTime.utilizationPercent)}
+            status={dailyTime.utilizationPercent >= 90 ? 'exception' : 'active'}
+            format={(percent) => `Tải lịch ${percent}% · ${dailyTime.completedMinutes} phút hoàn thành`}
+          />
+        </Card>
+      )}
+
       <TaskStatsRow tasks={tasks} />
 
       {view === 'Bảng' && (
@@ -306,6 +364,17 @@ export function SchedulePage() {
                   label,
                 }))}
               />
+              <Select
+                allowClear
+                placeholder="Nhãn"
+                style={{ width: 140 }}
+                value={tagFilter}
+                onChange={setTagFilter}
+                options={tagStats.map((tag) => ({
+                  value: tag.tag,
+                  label: `${tag.tag} (${tag.activeCount}/${tag.taskCount})`,
+                }))}
+              />
             </Space>
           }
         >
@@ -314,6 +383,7 @@ export function SchedulePage() {
             rowKey="id"
             columns={columns}
             dataSource={filtered}
+            scroll={{ x: 900 }}
             pagination={{ pageSize: 8, hideOnSinglePage: true }}
             locale={{
               emptyText:

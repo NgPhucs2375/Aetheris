@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using PersonalWorkspace.Application.Common;
 using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Application.DTOs;
 using PersonalWorkspace.Domain.Enums;
@@ -39,12 +40,24 @@ public sealed class GetCategorySpendingSummaryQueryHandler
                         && t.Type == TransactionType.Expense
                         && t.TransactionDate >= monthStartUtc
                         && t.TransactionDate < nextMonthStartUtc)
-            .Select(t => new { t.CategoryId, t.Amount })
+            .Select(t => new { t.CategoryId, t.WalletId, t.Amount })
             .ToListAsync(cancellationToken);
+
+        var rates = await WorkspaceSettings.GetExchangeRatesAsync(_context, cancellationToken);
+        var walletCurrencies = await _context.Wallets
+            .AsNoTracking()
+            .ToDictionaryAsync(w => w.Id, w => w.Currency, cancellationToken);
 
         var spentByCategory = monthlyExpenses
             .GroupBy(t => t.CategoryId)
-            .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+            .ToDictionary(
+                g => g.Key,
+                g => g.Sum(transaction =>
+                {
+                    var currency = walletCurrencies.GetValueOrDefault(transaction.WalletId, "VND")
+                        .ToUpperInvariant();
+                    return transaction.Amount * rates.GetValueOrDefault(currency, 1m);
+                }));
 
         var results = new List<CategorySpendingDto>(expenseCategories.Count);
 

@@ -34,7 +34,6 @@ public sealed class TaskStateMachine
         _machine.Configure(TaskStatus.Scheduled)
             .Permit(Trigger.Unschedule, TaskStatus.Backlog)
             .Permit(Trigger.Start, TaskStatus.InProgress)
-            .Permit(Trigger.Complete, TaskStatus.Completed)
             .Permit(Trigger.MarkOverdue, TaskStatus.Overdue)
             .Permit(Trigger.Cancel, TaskStatus.Cancelled);
 

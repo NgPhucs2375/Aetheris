@@ -83,7 +83,9 @@ public sealed class GetTransactionsQueryHandler
                 transaction.AttachmentDocId,
                 transaction.AttachmentDoc != null ? transaction.AttachmentDoc.Title : null,
                 transaction.IsRecurring,
-                transaction.Unit,
+                transaction.Unit.HasValue
+                    ? transaction.Unit.Value.ToString().ToLowerInvariant()
+                    : null,
                 transaction.RecurrenceInterval,
                 transaction.NextDueDate,
                 transaction.IsAdjustment))

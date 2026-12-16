@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   App as AntApp,
+  Alert,
   Button,
   Card,
   Col,
@@ -25,6 +26,7 @@ import {
   TransactionType,
   type CategoryDto,
   type LedgerTemplateDto,
+  type PendingTemplateDto,
   type TransactionTypeValue,
   type WalletDto,
 } from '../../api'
@@ -32,6 +34,8 @@ import {
 interface TemplatesCardProps {
   wallets: WalletDto[]
   categories: CategoryDto[]
+  year: number
+  month: number
   onRefresh: () => Promise<void>
 }
 
@@ -45,25 +49,40 @@ interface TemplateFormValues {
   note?: string
 }
 
-export function TemplatesCard({ wallets, categories, onRefresh }: TemplatesCardProps) {
-  const { message } = AntApp.useApp()
+export function TemplatesCard({ wallets, categories, year, month, onRefresh }: TemplatesCardProps) {
+  const { message, modal } = AntApp.useApp()
   const [templates, setTemplates] = useState<LedgerTemplateDto[]>([])
+  const [pendingTemplates, setPendingTemplates] = useState<PendingTemplateDto[]>([])
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<LedgerTemplateDto | null>(null)
   const [applying, setApplying] = useState<string | null>(null)
+  const [batchApplying, setBatchApplying] = useState(false)
   const [form] = Form.useForm<TemplateFormValues>()
 
-  const fail = (reason: unknown) =>
-    message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+  const fail = useCallback(
+    (reason: unknown) => message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.'),
+    [message],
+  )
 
-  const load = () => {
+  const loadTemplates = useCallback(() => {
     api
       .templates()
       .then(setTemplates)
-      .catch(() => setTemplates([]))
-  }
+      .catch(fail)
+  }, [fail])
 
-  useEffect(load, [])
+  const loadPending = useCallback(
+    () => api.pendingTemplates(year, month).then(setPendingTemplates).catch(fail),
+    [year, month, fail],
+  )
+
+  useEffect(() => {
+    loadTemplates()
+  }, [loadTemplates])
+
+  useEffect(() => {
+    loadPending()
+  }, [loadPending])
 
   const watched = Form.useWatch([], form) as TemplateFormValues | undefined
   const categoryOptions = useMemo(
@@ -116,7 +135,7 @@ export function TemplatesCard({ wallets, categories, onRefresh }: TemplatesCardP
         message.success('Đã tạo mẫu thu chi.')
       }
       setOpen(false)
-      load()
+      loadTemplates()
     } catch (reason) {
       fail(reason)
     }
@@ -126,7 +145,7 @@ export function TemplatesCard({ wallets, categories, onRefresh }: TemplatesCardP
     try {
       await api.deleteTemplate(id)
       message.success('Đã xóa mẫu.')
-      load()
+      loadTemplates()
     } catch (reason) {
       fail(reason)
     }
@@ -145,6 +164,34 @@ export function TemplatesCard({ wallets, categories, onRefresh }: TemplatesCardP
     } finally {
       setApplying(null)
     }
+  }
+
+  const applyPending = () => {
+    if (pendingTemplates.length === 0) return
+    modal.confirm({
+      title: `Áp dụng ${pendingTemplates.length} mẫu chưa ghi?`,
+      content: `Các mẫu sẽ tạo giao dịch trong ${String(month).padStart(2, '0')}/${year}. Quá trình ghi tuần tự; nếu gặp lỗi, các mẫu trước thời điểm lỗi vẫn đã được ghi.`,
+      okText: 'Áp dụng các mẫu',
+      cancelText: 'Hủy',
+      onOk: async () => {
+        setBatchApplying(true)
+        try {
+          const count = await api.applyTemplateBatch(
+            pendingTemplates.map((template) => template.id),
+            year,
+            month,
+          )
+          message.success(`Đã ghi ${count} giao dịch từ mẫu.`)
+          await Promise.all([loadPending(), onRefresh()])
+        } catch (reason) {
+          fail(reason)
+          await loadPending()
+          throw reason
+        } finally {
+          setBatchApplying(false)
+        }
+      },
+    })
   }
 
   const columns: TableColumnsType<LedgerTemplateDto> = [
@@ -188,7 +235,13 @@ export function TemplatesCard({ wallets, categories, onRefresh }: TemplatesCardP
           >
             Áp dụng
           </Button>
-          <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openForm(record)} />
+          <Button
+            type="text"
+            size="small"
+            icon={<EditOutlined />}
+            aria-label={`Sửa mẫu ${record.name}`}
+            onClick={() => openForm(record)}
+          />
           <Popconfirm
             title="Xóa mẫu?"
             okText="Xóa"
@@ -196,7 +249,13 @@ export function TemplatesCard({ wallets, categories, onRefresh }: TemplatesCardP
             okButtonProps={{ danger: true }}
             onConfirm={() => remove(record.id)}
           >
-            <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+            <Button
+              type="text"
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              aria-label={`Xóa mẫu ${record.name}`}
+            />
           </Popconfirm>
         </Space>
       ),
@@ -216,6 +275,28 @@ export function TemplatesCard({ wallets, categories, onRefresh }: TemplatesCardP
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         Thiết kế mẫu thu/chi sẵn (như Excel), bấm "Áp dụng" để ghi ngay một giao dịch vào tháng này.
       </Typography.Text>
+      <Alert
+        style={{ marginTop: 12 }}
+        type={pendingTemplates.length > 0 ? 'warning' : 'success'}
+        showIcon
+        message={
+          pendingTemplates.length > 0
+            ? `${pendingTemplates.length} mẫu chưa ghi trong ${String(month).padStart(2, '0')}/${year}`
+            : `Đã kiểm tra mẫu cho ${String(month).padStart(2, '0')}/${year}`
+        }
+        description={
+          pendingTemplates.length > 0
+            ? pendingTemplates.map((item) => `${item.name} · ${item.walletName} · ${formatMoney(item.amount)} · ${new Date(item.expectedDate).toLocaleDateString('vi-VN')}`).join(' | ')
+            : 'Không còn mẫu nào cần áp dụng trong kỳ này.'
+        }
+        action={
+          pendingTemplates.length > 0 ? (
+            <Button size="small" type="primary" loading={batchApplying} onClick={applyPending}>
+              Xem xét & ghi
+            </Button>
+          ) : undefined
+        }
+      />
       <Table
         style={{ marginTop: 8 }}
         size="small"

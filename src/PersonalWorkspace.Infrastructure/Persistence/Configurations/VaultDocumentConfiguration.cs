@@ -1,3 +1,4 @@
+// VaultDocumentConfiguration.cs
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PersonalWorkspace.Domain.Entities;
@@ -11,6 +12,7 @@ public sealed class VaultDocumentConfiguration : IEntityTypeConfiguration<VaultD
     {
         builder.ToTable("VaultDocuments");
         builder.HasKey(document => document.Id);
+
         builder.Property(document => document.Title).IsRequired().HasMaxLength(200);
         builder.Property(document => document.OriginalFileName).IsRequired().HasMaxLength(260);
         builder.Property(document => document.VaultFilePath).IsRequired().HasMaxLength(500);
@@ -23,6 +25,7 @@ public sealed class VaultDocumentConfiguration : IEntityTypeConfiguration<VaultD
         builder.Property(document => document.CreatedAt).IsRequired();
 
         builder.HasIndex(document => document.Tags);
+        builder.HasIndex(document => document.Folder);
         builder.HasIndex(document => document.Status);
     }
 }

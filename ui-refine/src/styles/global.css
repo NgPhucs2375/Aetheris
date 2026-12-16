@@ -17,6 +17,11 @@
   box-sizing: border-box;
 }
 
+*:focus-visible {
+  outline: 2px solid var(--pw-primary);
+  outline-offset: 2px;
+}
+
 html,
 body,
 #root {
@@ -85,5 +90,18 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .pw-page-enter {
     animation: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .pw-app-header {
+    height: auto !important;
+    min-height: 60px;
+    padding: 10px 16px !important;
+    flex-wrap: wrap;
+  }
+
+  .pw-app-content {
+    padding: 16px !important;
   }
 }

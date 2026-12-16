@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { App as AntApp, Form, Input, Modal, Typography, Upload } from 'antd'
 import type { UploadFile } from 'antd'
 import { InboxOutlined } from '@ant-design/icons'
@@ -22,13 +22,6 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
   const [fileList, setFileList] = useState<UploadFile[]>([])
   const [progress, setProgress] = useState('')
   const [importing, setImporting] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    form.resetFields()
-    setFileList([])
-    setProgress('')
-  }, [open, form])
 
   const submit = async () => {
     const files = fileList.flatMap((item) => (item.originFileObj ? [item.originFileObj] : []))

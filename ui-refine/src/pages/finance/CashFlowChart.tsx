@@ -33,11 +33,10 @@ function compactMoney(value: number): string {
 export function CashFlowChart({ month }: CashFlowChartProps) {
   const [points, setPoints] = useState<DayPoint[]>([])
 
-  const end = month.isBefore(dayjs(), 'month') ? month.endOf('month') : dayjs()
-  const start = end.subtract(DAYS - 1, 'day')
-
   useEffect(() => {
     let cancelled = false
+    const end = month.isBefore(dayjs(), 'month') ? month.endOf('month') : dayjs()
+    const start = end.subtract(DAYS - 1, 'day')
     const load = async () => {
       const monthTargets: Dayjs[] = [end]
       if (start.isBefore(end.startOf('month'))) monthTargets.push(start)
@@ -98,9 +97,13 @@ export function CashFlowChart({ month }: CashFlowChartProps) {
 
   const hasData = totalIncome + totalExpense > 0
 
+  const endLabel = (month.isBefore(dayjs(), 'month') ? month.endOf('month') : dayjs()).format(
+    'DD/MM/YYYY',
+  )
+
   return (
     <Card
-      title={`Dòng tiền ${DAYS} ngày (đến ${end.format('DD/MM/YYYY')})`}
+      title={`Dòng tiền ${DAYS} ngày (đến ${endLabel})`}
       extra={
         <Space size={16} wrap>
           <Space size={6}>

@@ -3,7 +3,7 @@
 ;   powershell -ExecutionPolicy Bypass -File scripts/package.ps1
 ;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\aetheris.iss
 #define MyAppName "Aetheris"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion GetEnv("AETHERIS_VERSION")
 #define MyAppPublisher "Aetheris"
 #define MyAppExeName "PersonalWorkspace.Desktop.exe"
 
@@ -24,6 +24,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\ui-refine\src\assets\Aetheris.ico
+LicenseFile=..\LICENSE.txt
 
 [Languages]
 Name: "vietnamese"; MessagesFile: "Vietnamese.isl"
@@ -33,7 +35,7 @@ Name: "desktopicon"; Description: "Tạo biểu tượng ngoài Desktop"; GroupD
 
 [Files]
 ; Yêu cầu đã chạy scripts/package.ps1 trước để có thư mục này
-Source: "..\release\Aetheris-win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\release\Aetheris-{#MyAppVersion}-win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

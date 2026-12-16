@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Domain.Enums.Exceptions;
+using PersonalWorkspace.Domain.Exceptions;
 
 namespace PersonalWorkspace.Infrastructure.Native;
 
@@ -13,32 +14,38 @@ public sealed class VaultCryptoService : IVaultCryptoService
         return PtrToString(NativeMethods.personal_core_version()) ?? "unknown";
     }
 
-    public string Sha256Hex(byte[] data)
+    public string Sha256Hex(ReadOnlySpan<byte> data)
     {
         return PtrToString(NativeMethods.personal_core_sha256_hex(data, (nuint)data.Length))
-               ?? throw new InvalidOperationException("Native sha256 call failed.");
+               ?? throw new BusinessRuleException(
+                   DomainErrorCode.VaultIntegrityFailed,
+                   "Tính toán mã băm SHA-256 từ thư viện native thất bại.");
     }
 
-    public byte[] DeriveKey(string password, byte[] salt)
+    public byte[] DeriveKey(ReadOnlySpan<byte> passwordUtf8, ReadOnlySpan<byte> salt)
     {
-        var passwordBytes = Encoding.UTF8.GetBytes(password);
         var key = new byte[KeyLength];
         var result = NativeMethods.personal_core_derive_key(
-            passwordBytes,
-            (nuint)passwordBytes.Length,
+            passwordUtf8,
+            (nuint)passwordUtf8.Length,
             salt,
             (nuint)salt.Length,
             key);
 
         if (result != 0)
         {
-            throw new InvalidOperationException("Native key derivation failed. Salt must be at least 8 bytes.");
+            throw new BusinessRuleException(
+                DomainErrorCode.VaultIntegrityFailed,
+                "Dẫn xuất khóa mật khẩu thất bại (salt phải tối thiểu 8 byte).");
         }
 
         return key;
     }
 
-    public byte[] CompressEncrypt(byte[] plain, byte[] key)
+    public byte[] CompressEncrypt(
+        ReadOnlySpan<byte> plain,
+        ReadOnlySpan<byte> key,
+        ReadOnlySpan<byte> associatedData = default)
     {
         EnsureKey(key);
         var pointer = NativeMethods.personal_core_compress_encrypt(
@@ -46,17 +53,24 @@ public sealed class VaultCryptoService : IVaultCryptoService
             (nuint)plain.Length,
             key,
             (nuint)key.Length,
+            associatedData,
+            (nuint)associatedData.Length,
             out var outLength);
 
         if (pointer == IntPtr.Zero)
         {
-            throw new InvalidOperationException("Native encryption failed.");
+            throw new BusinessRuleException(
+                DomainErrorCode.FileStorageError,
+                "Nén và mã hóa dữ liệu trong thư viện native thất bại.");
         }
 
         return TakeBytes(pointer, outLength);
     }
 
-    public byte[] DecryptDecompress(byte[] blob, byte[] key)
+    public byte[] DecryptDecompress(
+        ReadOnlySpan<byte> blob,
+        ReadOnlySpan<byte> key,
+        ReadOnlySpan<byte> associatedData = default)
     {
         EnsureKey(key);
         var pointer = NativeMethods.personal_core_decrypt_decompress(
@@ -64,21 +78,27 @@ public sealed class VaultCryptoService : IVaultCryptoService
             (nuint)blob.Length,
             key,
             (nuint)key.Length,
+            associatedData,
+            (nuint)associatedData.Length,
             out var outLength);
 
         if (pointer == IntPtr.Zero)
         {
-            throw new InvalidOperationException("Native decryption failed: blob corrupted or wrong key.");
+            throw new BusinessRuleException(
+                DomainErrorCode.VaultIntegrityFailed,
+                "Giải mã thất bại: sai khóa mật khẩu hoặc tệp đã bị thay đổi.");
         }
 
         return TakeBytes(pointer, outLength);
     }
 
-    private static void EnsureKey(byte[] key)
+    private static void EnsureKey(ReadOnlySpan<byte> key)
     {
         if (key.Length != KeyLength)
         {
-            throw new ArgumentException($"Key must be {KeyLength} bytes.", nameof(key));
+            throw new BusinessRuleException(
+                DomainErrorCode.VaultIntegrityFailed,
+                $"Độ dài khóa mã hóa không hợp lệ (yêu cầu đúng {KeyLength} byte).");
         }
     }
 
@@ -88,10 +108,17 @@ public sealed class VaultCryptoService : IVaultCryptoService
         {
             if (length > (nuint)Array.MaxLength)
             {
-                throw new InvalidOperationException("Native buffer exceeds maximum array length.");
+                throw new BusinessRuleException(
+                    DomainErrorCode.FileStorageError,
+                    "Kích thước dữ liệu giải mã vượt quá giới hạn bộ nhớ cho phép.");
             }
+
             var buffer = new byte[(int)length];
-            Marshal.Copy(pointer, buffer, 0, buffer.Length);
+            if (buffer.Length > 0)
+            {
+                Marshal.Copy(pointer, buffer, 0, buffer.Length);
+            }
+
             return buffer;
         }
         finally

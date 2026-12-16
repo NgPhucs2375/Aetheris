@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { useRef, useState, type ComponentRef } from 'react'
 import {
   Alert,
   App as AntApp,
@@ -48,18 +48,16 @@ export function QuickEntryRow({ wallets, categories, lockedMonth, onRefresh }: Q
 
   const activeWallets = wallets.filter((wallet) => !wallet.isArchived)
   const typeCategories = categories.filter((category) => category.type === type)
-  const wallet = wallets.find((candidate) => candidate.id === walletId)
+  const effectiveWalletId =
+    walletId && activeWallets.some((w) => w.id === walletId) ? walletId : activeWallets[0]?.id
+  const effectiveCategoryId =
+    categoryId && typeCategories.some((c) => c.id === categoryId)
+      ? categoryId
+      : typeCategories[0]?.id
+  const wallet = wallets.find((candidate) => candidate.id === effectiveWalletId)
 
   const dateInLockedMonth =
     lockedMonth != null && date.format('YYYY-MM') === lockedMonth
-
-  useEffect(() => {
-    if (!walletId && activeWallets.length > 0) setWalletId(activeWallets[0].id)
-  }, [walletId, wallets])
-
-  useEffect(() => {
-    if (!categoryId && typeCategories.length > 0) setCategoryId(typeCategories[0].id)
-  }, [categoryId, categories, type])
 
   const switchType = (next: TransactionTypeValue) => {
     setType(next)
@@ -74,7 +72,7 @@ export function QuickEntryRow({ wallets, categories, lockedMonth, onRefresh }: Q
       )
       return
     }
-    if (!walletId || !categoryId) {
+    if (!effectiveWalletId || !effectiveCategoryId) {
       message.warning('Chọn ví và danh mục trước.')
       return
     }
@@ -86,8 +84,8 @@ export function QuickEntryRow({ wallets, categories, lockedMonth, onRefresh }: Q
     setSaving(true)
     try {
       const result = await api.createTransaction({
-        walletId,
-        categoryId,
+        walletId: effectiveWalletId,
+        categoryId: effectiveCategoryId,
         amount,
         type,
         transactionDate: date.toISOString(),
@@ -166,7 +164,7 @@ export function QuickEntryRow({ wallets, categories, lockedMonth, onRefresh }: Q
           disabled={disabled || saving}
         />
         <Select
-          value={walletId}
+          value={effectiveWalletId}
           onChange={setWalletId}
           options={activeWallets.map((candidate) => ({
             value: candidate.id,
@@ -177,7 +175,7 @@ export function QuickEntryRow({ wallets, categories, lockedMonth, onRefresh }: Q
           disabled={disabled || saving}
         />
         <Select
-          value={categoryId}
+          value={effectiveCategoryId}
           onChange={setCategoryId}
           options={typeCategories.map((category) => ({
             value: category.id,

@@ -8,7 +8,7 @@ import {
   WalletOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
-import { api, formatMoney, type DashboardSummaryDto, type TaskDto, type TransactionDto, type UpcomingBillDto, TransactionType, TaskStatusColor, TaskStatusLabel } from '../api'
+import { api, formatMoney, type DashboardFocusDto, type DashboardSummaryDto, type TaskDto, type TransactionDto, type UpcomingBillDto, TransactionType, TaskStatusColor, TaskStatusLabel } from '../api'
 import { PageHeader } from '../components/PageHeader'
 import type { PageKey } from '../App'
 
@@ -18,6 +18,7 @@ interface DashboardPageProps {
 
 export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [summary, setSummary] = useState<DashboardSummaryDto | null>(null)
+  const [focus, setFocus] = useState<DashboardFocusDto | null>(null)
   const [tasks, setTasks] = useState<TaskDto[]>([])
   const [transactions, setTransactions] = useState<TransactionDto[]>([])
   const [bills, setBills] = useState<UpcomingBillDto[]>([])
@@ -27,12 +28,14 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     const now = dayjs()
     Promise.all([
       api.dashboard(),
+      api.dashboardFocus(),
       api.tasks(),
       api.transactions(now.year(), now.month() + 1),
       api.upcomingBills(14),
     ])
-      .then(([summaryData, taskData, transactionData, billData]) => {
+      .then(([summaryData, focusData, taskData, transactionData, billData]) => {
         setSummary(summaryData)
+        setFocus(focusData)
         setTasks(taskData)
         setTransactions(transactionData)
         setBills(billData)
@@ -80,7 +83,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       {error && <Alert type="error" showIcon message={error} />}
 
       <Row gutter={16}>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
             <Space align="center" size={14}>
               <div style={iconBox('#E9F9F1', '#12B76A')}>
@@ -94,7 +97,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             </Space>
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
             <Space align="center" size={14}>
               <div style={iconBox('#FEECEB', '#F04438')}>
@@ -108,7 +111,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             </Space>
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
             <Space align="center" size={14}>
               <div style={iconBox('#EFF6FF', '#1D4ED8')}>
@@ -122,7 +125,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             </Space>
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
             <Row gutter={12} wrap={false}>
               <Col flex="auto">
@@ -157,7 +160,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       </Row>
 
       <Row gutter={16}>
-        <Col span={14}>
+        <Col xs={24} lg={14}>
           <Card
             title="Cảnh báo ngân sách tháng này"
             extra={
@@ -202,7 +205,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             )}
           </Card>
         </Col>
-        <Col span={10}>
+        <Col xs={24} lg={10}>
           <Card
             title="Tuần này"
             extra={
@@ -234,7 +237,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       </Row>
 
       <Row gutter={16}>
-        <Col span={14}>
+        <Col xs={24} lg={14}>
           <Card
             title="Giao dịch gần đây"
             extra={
@@ -279,7 +282,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             )}
           </Card>
         </Col>
-        <Col span={10}>
+        <Col xs={24} lg={10}>
           <Card
             title="Việc cần chú ý"
             extra={
@@ -329,7 +332,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   )
                   const urgent = left <= 3
                   return (
-                    <Col span={8} key={bill.transactionId}>
+                    <Col xs={24} sm={12} md={8} key={bill.transactionId}>
                       <Space direction="vertical" size={2}>
                         <Space size={8}>
                           <span
@@ -365,6 +368,32 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           </Card>
         </Col>
       </Row>
+      {focus && focus.nearCompletedGoals.length > 0 && (
+        <Card
+          title="Mục tiêu gần hoàn thành"
+          extra={
+            <Button type="link" size="small" onClick={() => onNavigate('finance')}>
+              Xem mục tiêu
+            </Button>
+          }
+        >
+          <Row gutter={[16, 16]}>
+            {focus.nearCompletedGoals.map((goal) => (
+              <Col xs={24} sm={12} md={8} key={goal.id}>
+                <Space direction="vertical" size={6} style={{ width: '100%' }}>
+                  <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <Typography.Text strong>{goal.name}</Typography.Text>
+                    <Typography.Text type="secondary">
+                      {formatMoney(goal.currentAmount)} / {formatMoney(goal.targetAmount)}
+                    </Typography.Text>
+                  </Space>
+                  <Progress percent={Math.round(goal.progressPercent)} status="active" />
+                </Space>
+              </Col>
+            ))}
+          </Row>
+        </Card>
+      )}
     </Space>
   )
 }

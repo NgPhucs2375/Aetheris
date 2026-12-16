@@ -1,7 +1,7 @@
 # Package Aetheris as a portable build for end users (no .NET/Rust/Node needed).
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/package.ps1 [-Version 1.0.0]
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/package.ps1 [-Version 1.2.0]
 param(
-    [string]$Version = "1.0.0"
+    [string]$Version = "1.2.0"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +19,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "npm build failed" }
 
     Write-Host "==> 3/4 Publish self-contained win-x64" -ForegroundColor Cyan
-    $outDir = Join-Path $root "release/Aetheris-win-x64"
+    $outDir = Join-Path $root "release/Aetheris-$Version-win-x64"
     if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
     dotnet publish src/PersonalWorkspace.Desktop -c Release -r win-x64 --self-contained true /p:Version=$Version -o $outDir
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }

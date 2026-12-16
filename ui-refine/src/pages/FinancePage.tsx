@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   App as AntApp,
   Alert,
@@ -65,10 +65,12 @@ export function FinancePage() {
   const [transactionSaving, setTransactionSaving] = useState(false)
   const [transactionForm] = Form.useForm<TransactionFormValues>()
 
-  const fail = (reason: unknown) =>
-    message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+  const fail = useCallback(
+    (reason: unknown) => message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.'),
+    [message],
+  )
 
-  const loadAll = async (selectedMonth: Dayjs) => {
+  const loadAll = useCallback(async (selectedMonth: Dayjs) => {
     const [walletList, categoryList, transactionList] = await Promise.all([
       api.wallets(),
       api.categories(),
@@ -77,11 +79,28 @@ export function FinancePage() {
     setWallets(walletList)
     setCategories(categoryList)
     setTransactions(transactionList)
-  }
+  }, [])
 
   useEffect(() => {
-    loadAll(month).catch(fail)
-  }, [month])
+    let cancelled = false
+    Promise.all([
+      api.wallets(),
+      api.categories(),
+      api.transactions(month.year(), month.month() + 1),
+    ])
+      .then(([walletList, categoryList, transactionList]) => {
+        if (cancelled) return
+        setWallets(walletList)
+        setCategories(categoryList)
+        setTransactions(transactionList)
+      })
+      .catch((reason) => {
+        if (!cancelled) fail(reason)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [month, fail])
 
   const watched = Form.useWatch([], transactionForm) as TransactionFormValues | undefined
   const selectedCategory = categories.find((category) => category.id === watched?.categoryId)

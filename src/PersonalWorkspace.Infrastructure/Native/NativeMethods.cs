@@ -10,34 +10,38 @@ internal static partial class NativeMethods
     internal static partial IntPtr personal_core_version();
 
     [LibraryImport(Library)]
-    internal static partial IntPtr personal_core_sha256_hex(byte[] data, nuint len);
+    internal static partial IntPtr personal_core_sha256_hex(ReadOnlySpan<byte> data, nuint len);
 
     [LibraryImport(Library)]
     internal static partial int personal_core_derive_key(
-        byte[] password,
+        ReadOnlySpan<byte> password,
         nuint passwordLen,
-        byte[] salt,
+        ReadOnlySpan<byte> salt,
         nuint saltLen,
-        [Out] byte[] outKey);
+        Span<byte> outKey);
 
     [LibraryImport(Library)]
     internal static partial IntPtr personal_core_compress_encrypt(
-        byte[] data,
+        ReadOnlySpan<byte> data,
         nuint dataLen,
-        byte[] key,
+        ReadOnlySpan<byte> key,
         nuint keyLen,
+        ReadOnlySpan<byte> associatedData,
+        nuint associatedDataLen,
         out nuint outLen);
 
     [LibraryImport(Library)]
     internal static partial IntPtr personal_core_decrypt_decompress(
-        byte[] data,
+        ReadOnlySpan<byte> data,
         nuint dataLen,
-        byte[] key,
+        ReadOnlySpan<byte> key,
         nuint keyLen,
+        ReadOnlySpan<byte> associatedData,
+        nuint associatedDataLen,
         out nuint outLen);
 
     [LibraryImport(Library)]
-    internal static partial IntPtr personal_core_schedule_json(byte[] json, nuint len);
+    internal static partial IntPtr personal_core_schedule_json(ReadOnlySpan<byte> json, nuint len);
 
     [LibraryImport(Library)]
     internal static partial void personal_core_free_bytes(IntPtr data, nuint len);

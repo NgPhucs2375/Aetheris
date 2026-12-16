@@ -208,6 +208,7 @@ public sealed class LedgerTemplatesAndLockTests : IDisposable
         {
             id = templateId,
             name = "Tiền nhà (mới)",
+            type = 2,
             walletId,
             categoryId = expenseId,
             amount = 4_000_000m,
@@ -369,6 +370,6 @@ public sealed class LedgerTemplatesAndLockTests : IDisposable
         var xml = reader.ReadToEnd();
         Assert.Contains("Ăn uống", xml);
         Assert.Contains("1250000", xml);
-        Assert.Contains("Tổng chi trong tháng", xml);
+        Assert.Contains("Tổng chi quy đổi VND trong tháng", xml);
     }
 }

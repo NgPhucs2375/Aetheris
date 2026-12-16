@@ -142,7 +142,12 @@ export function DocumentTable({
             onClick: ({ key }) => onAction(record, key),
           }}
         >
-          <Button type="text" size="small" icon={<MoreOutlined />} />
+          <Button
+            type="text"
+            size="small"
+            icon={<MoreOutlined />}
+            aria-label={`Tùy chọn tài liệu ${record.title}`}
+          />
         </Dropdown>
       ),
     },

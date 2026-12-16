@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Input, Modal, Typography } from 'antd'
 import {
   AppstoreOutlined,
@@ -64,18 +64,14 @@ export function CommandPalette({ open, onOpenChange, onNavigate }: CommandPalett
     return commands.filter((command) => command.title.toLowerCase().includes(trimmed))
   }, [commands, keyword])
 
-  const runCommand = (command?: Command) => {
-    if (!command) return
-    onOpenChange(false)
-    command.run()
-  }
-
-  useEffect(() => {
-    if (open) {
-      setKeyword('')
-      setActiveIndex(0)
-    }
-  }, [open])
+  const runCommand = useCallback(
+    (command?: Command) => {
+      if (!command) return
+      onOpenChange(false)
+      command.run()
+    },
+    [onOpenChange],
+  )
 
   const active = Math.min(activeIndex, Math.max(filtered.length - 1, 0))
 
@@ -83,6 +79,10 @@ export function CommandPalette({ open, onOpenChange, onNavigate }: CommandPalett
     const handler = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
+        if (!open) {
+          setKeyword('')
+          setActiveIndex(0)
+        }
         onOpenChange(!open)
         return
       }
@@ -102,7 +102,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate }: CommandPalett
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [open, onOpenChange, filtered, active])
+  }, [open, onOpenChange, filtered, active, runCommand])
 
   return (
     <Modal

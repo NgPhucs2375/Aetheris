@@ -1,0 +1,16 @@
+THỎA THUẬN CẤP PHÉP NGƯỜI DÙNG CUỐI (EULA) - AETHERIS
+Phiên bản 1.0 - Cập nhật: 2026
+
+1. QUYỀN SỬ DỤNG
+Phần mềm Aetheris (Personal Workspace) được cấp phép cho cá nhân hoặc tổ chức sử dụng hợp pháp trên hệ điều hành Windows để quản lý tài chính cá nhân, lưu trữ tài liệu mã hóa cục bộ và lập lịch công việc.
+
+2. QUYỀN SỞ HỮU DỮ LIỆU & BẢO MẬT
+- Aetheris hoạt động theo mô hình Local-First (100% ngoại tuyến). Toàn bộ dữ liệu cơ sở dữ liệu (workspace.db) và tài liệu mã hóa (.vault) được lưu trực tiếp trên thiết bị của bạn.
+- Nhà phát hành không thu thập, không lưu trữ và không có quyền truy cập vào dữ liệu hay mật khẩu chính (Master Password) của bạn.
+- Bạn hoàn toàn chịu trách nhiệm sao lưu định kỳ và ghi nhớ mật khẩu chính Kho tài liệu. Nếu quên mật khẩu chính, dữ liệu đã mã hóa bằng AES-256-GCM không thể khôi phục.
+
+3. GIỚI HẠN TRÁCH NHIỆM
+Phần mềm được cung cấp theo nguyên trạng ("AS IS"). Nhà phát hành nỗ lực đảm bảo tính toàn vẹn dữ liệu nhưng không chịu trách nhiệm đối với các thiệt hại gián tiếp phát sinh từ lỗi phần cứng, mất thiết bị, virus hoặc việc người dùng quên mật khẩu chính.
+
+4. BẢN QUYỀN
+Mọi quyền sở hữu trí tuệ đối với mã nguồn, giao diện và thương hiệu Aetheris thuộc về tác giả/nhà phát hành. Không được phép dịch ngược, phân phối lại dưới danh nghĩa khác hoặc gỡ bỏ thông tin bản quyền khi chưa có sự đồng ý bằng văn bản.

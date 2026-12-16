@@ -95,20 +95,26 @@ pub unsafe extern "C" fn personal_core_derive_key(
 }
 
 /// # Safety
-/// `data`, `key` (32 bytes), and `out_len` must be valid pointers.
+/// `data`, `key` (32 bytes), `associated_data`, and `out_len` must be valid for their lengths.
 #[no_mangle]
 pub unsafe extern "C" fn personal_core_compress_encrypt(
     data: *const u8,
     data_len: usize,
     key: *const u8,
     key_len: usize,
+    associated_data: *const u8,
+    associated_data_len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
     catch_unwind(AssertUnwindSafe(|| {
         if out_len.is_null() {
             return ptr::null_mut();
         }
-        let (Some(data), Some(key)) = (input_slice(data, data_len), input_slice(key, key_len)) else {
+        let (Some(data), Some(key), Some(associated_data)) = (
+            input_slice(data, data_len),
+            input_slice(key, key_len),
+            input_slice(associated_data, associated_data_len),
+        ) else {
             return ptr::null_mut();
         };
         if key.len() != KEY_LEN {
@@ -116,7 +122,7 @@ pub unsafe extern "C" fn personal_core_compress_encrypt(
         }
         let mut key_array = [0u8; KEY_LEN];
         key_array.copy_from_slice(key);
-        let result = compress_encrypt(data, &key_array);
+        let result = compress_encrypt(data, &key_array, associated_data);
         zeroize_bytes(&mut key_array);
         match result {
             Ok(blob) => boxed_bytes(blob, out_len),
@@ -127,20 +133,26 @@ pub unsafe extern "C" fn personal_core_compress_encrypt(
 }
 
 /// # Safety
-/// `data`, `key` (32 bytes), and `out_len` must be valid pointers.
+/// `data`, `key` (32 bytes), `associated_data`, and `out_len` must be valid for their lengths.
 #[no_mangle]
 pub unsafe extern "C" fn personal_core_decrypt_decompress(
     data: *const u8,
     data_len: usize,
     key: *const u8,
     key_len: usize,
+    associated_data: *const u8,
+    associated_data_len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
     catch_unwind(AssertUnwindSafe(|| {
         if out_len.is_null() {
             return ptr::null_mut();
         }
-        let (Some(data), Some(key)) = (input_slice(data, data_len), input_slice(key, key_len)) else {
+        let (Some(data), Some(key), Some(associated_data)) = (
+            input_slice(data, data_len),
+            input_slice(key, key_len),
+            input_slice(associated_data, associated_data_len),
+        ) else {
             return ptr::null_mut();
         };
         if key.len() != KEY_LEN {
@@ -148,7 +160,7 @@ pub unsafe extern "C" fn personal_core_decrypt_decompress(
         }
         let mut key_array = [0u8; KEY_LEN];
         key_array.copy_from_slice(key);
-        let result = decrypt_decompress(data, &key_array);
+        let result = decrypt_decompress(data, &key_array, associated_data);
         zeroize_bytes(&mut key_array);
         match result {
             Ok(plain) => boxed_bytes(plain, out_len),

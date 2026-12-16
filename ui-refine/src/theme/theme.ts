@@ -20,7 +20,7 @@ export const appTheme: ThemeConfig = {
   components: {
     Layout: {
       siderBg: '#FFFFFF',
-      headerBg: '#FFFFFF',
+      headerBg: '#F8FAFC',
       bodyBg: '#F8FAFC',
     },
     Menu: {

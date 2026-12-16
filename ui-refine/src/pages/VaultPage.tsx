@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { App as AntApp, Button, Card, Col, Input, Row, Space, Statistic, Typography } from 'antd'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, App as AntApp, Button, Card, Col, Input, Row, Space, Statistic, Typography } from 'antd'
 import {
   InboxOutlined,
+  KeyOutlined,
   LockOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
@@ -12,6 +13,7 @@ import {
   type VaultDocumentDto,
   type VaultIntegrityDto,
   type VaultSearchResultDto,
+  type VaultSummaryDto,
 } from '../api'
 import { PageHeader } from '../components/PageHeader'
 import { ImportModal } from './vault/ImportModal'
@@ -21,6 +23,7 @@ import { PreviewModal } from './vault/PreviewModal'
 import { IntegrityModal } from './vault/IntegrityModal'
 import { UnlockCard } from './vault/UnlockCard'
 import { UnlockModal } from './vault/UnlockModal'
+import { ChangePasswordModal } from './vault/ChangePasswordModal'
 
 type PendingAction =
   | { kind: 'preview'; target: VaultDocumentDto }
@@ -32,6 +35,8 @@ export function VaultPage() {
   const { message, modal } = AntApp.useApp()
 
   const [documents, setDocuments] = useState<VaultDocumentDto[]>([])
+  const [vaultSummary, setVaultSummary] = useState<VaultSummaryDto | null>(null)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
   const [password, setPassword] = useState<string | null>(null)
   const [autoLockMinutes, setAutoLockMinutes] = useState(10)
 
@@ -52,19 +57,44 @@ export function VaultPage() {
   const [integrityLoading, setIntegrityLoading] = useState(false)
   const [integrityResults, setIntegrityResults] = useState<VaultIntegrityDto[] | null>(null)
   const [unlockOpen, setUnlockOpen] = useState(false)
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const [pendingAction, setPendingAction] = useState<PendingAction>(null)
 
-  const fail = (reason: unknown) =>
-    message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+  const fail = useCallback(
+    (reason: unknown) => message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.'),
+    [message],
+  )
 
-  const load = () => {
-    api
-      .vault()
-      .then(setDocuments)
-      .catch(fail)
-  }
+  const load = useCallback(async () => {
+    try {
+      const [vaultDocuments, summary] = await Promise.all([api.vault(), api.vaultSummary()])
+      setDocuments(vaultDocuments)
+      setVaultSummary(summary)
+      setSummaryError(null)
+    } catch (reason) {
+      setSummaryError(reason instanceof Error ? reason.message : 'Không tải được thông tin kho.')
+      fail(reason)
+    }
+  }, [fail])
 
-  useEffect(load, [])
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([api.vault(), api.vaultSummary()])
+      .then(([vaultDocuments, summary]) => {
+        if (cancelled) return
+        setDocuments(vaultDocuments)
+        setVaultSummary(summary)
+        setSummaryError(null)
+      })
+      .catch((reason) => {
+        if (cancelled) return
+        setSummaryError(reason instanceof Error ? reason.message : 'Không tải được thông tin kho.')
+        fail(reason)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [fail])
 
   useEffect(() => {
     api
@@ -97,12 +127,10 @@ export function VaultPage() {
   useEffect(() => {
     const query = ftsQuery.trim()
     if (!query) {
-      setFtsResults(null)
-      setFtsLoading(false)
       return
     }
-    setFtsLoading(true)
     const timer = window.setTimeout(() => {
+      setFtsLoading(true)
       api
         .searchVault(query)
         .then(setFtsResults)
@@ -288,6 +316,11 @@ export function VaultPage() {
                 Khóa
               </Button>
             )}
+            {vaultSummary?.isMasterPasswordConfigured && (
+              <Button icon={<KeyOutlined />} onClick={() => setChangePasswordOpen(true)}>
+                Đổi mật khẩu
+              </Button>
+            )}
             <Button
               icon={<SafetyCertificateOutlined />}
               loading={integrityLoading}
@@ -302,25 +335,39 @@ export function VaultPage() {
         }
       />
 
-      {password === null && <UnlockCard onUnlocked={(pwd) => setPassword(pwd)} />}
+      {summaryError && (
+        <Alert type="error" showIcon message="Không tải được trạng thái bảo mật" description={summaryError} />
+      )}
+      {password === null &&
+        (vaultSummary ? (
+          <UnlockCard
+            isConfigured={vaultSummary.isMasterPasswordConfigured}
+            onUnlocked={(pwd) => {
+              setPassword(pwd)
+              setVaultSummary({ ...vaultSummary, isMasterPasswordConfigured: true })
+            }}
+          />
+        ) : (
+          <Card loading={!summaryError} />
+        ))}
 
       <Row gutter={16}>
-        <Col span={6}>
+        <Col xs={12} md={6}>
           <Card>
             <Statistic title="Tài liệu" value={stats.count} />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={12} md={6}>
           <Card>
             <Statistic title="Dung lượng gốc" value={formatBytes(stats.original)} />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={12} md={6}>
           <Card>
             <Statistic title="Sau nén + mã hóa" value={formatBytes(stats.encrypted)} />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={12} md={6}>
           <Card>
             <Statistic
               title="Tiết kiệm dung lượng"
@@ -332,7 +379,7 @@ export function VaultPage() {
       </Row>
 
       <Row gutter={16}>
-        <Col span={14}>
+        <Col xs={24} lg={14}>
           <Card title="Thêm tài liệu" styles={{ body: { minHeight: 140 } }}>
             <Space direction="vertical" size={12} style={{ width: '100%' }}>
               <Button
@@ -351,7 +398,7 @@ export function VaultPage() {
             </Space>
           </Card>
         </Col>
-        <Col span={10}>
+        <Col xs={24} lg={10}>
           <Card title="Bảo mật" styles={{ body: { minHeight: 140 } }}>
             <Space direction="vertical" size={10}>
               <Typography.Text>
@@ -367,7 +414,7 @@ export function VaultPage() {
       </Row>
 
       <Row gutter={16}>
-        <Col span={6}>
+        <Col xs={24} md={6}>
           <Card size="small" title="Thư mục">
             <Space direction="vertical" size={2} style={{ width: '100%' }}>
               <Button
@@ -400,7 +447,7 @@ export function VaultPage() {
             </Space>
           </Card>
         </Col>
-        <Col span={18}>
+        <Col xs={24} md={18}>
           <DocumentTable
             documents={filtered}
             folderOptions={folderOptions}
@@ -412,8 +459,8 @@ export function VaultPage() {
             tagFilter={tagFilter}
             onTagFilter={setTagFilter}
             ftsQuery={ftsQuery}
-            ftsResults={ftsResults}
-            ftsLoading={ftsLoading}
+            ftsResults={ftsQuery.trim() ? ftsResults : null}
+            ftsLoading={ftsQuery.trim() ? ftsLoading : false}
             onCloseSearch={closeSearch}
             onPickResult={handlePickResult}
             highlightId={highlightId}
@@ -438,11 +485,22 @@ export function VaultPage() {
       />
       <UnlockModal
         open={unlockOpen}
+        isConfigured={vaultSummary?.isMasterPasswordConfigured ?? true}
         onClose={() => {
           setUnlockOpen(false)
           setPendingAction(null)
         }}
         onUnlocked={handleUnlocked}
+      />
+      <ChangePasswordModal
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onChanged={(newPassword) => {
+          if (password !== null) {
+            setPassword(newPassword)
+          }
+          void load()
+        }}
       />
     </Space>
   )

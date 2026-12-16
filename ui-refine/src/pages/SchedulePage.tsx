@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   App as AntApp,
   Alert,
@@ -52,17 +52,24 @@ export function SchedulePage() {
   const [previewing, setPreviewing] = useState(false)
   const [applying, setApplying] = useState(false)
 
-  const fail = (reason: unknown) =>
-    message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+  const fail = useCallback(
+    (reason: unknown) => message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.'),
+    [message],
+  )
 
-  const load = () => {
+  const load = useCallback(() => {
     api
       .tasks()
       .then(setTasks)
       .catch(fail)
-  }
+  }, [fail])
 
-  useEffect(load, [])
+  useEffect(() => {
+    api
+      .tasks()
+      .then(setTasks)
+      .catch(fail)
+  }, [fail])
 
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks])
 

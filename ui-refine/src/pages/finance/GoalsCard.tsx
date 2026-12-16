@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   App as AntApp,
   Button,
@@ -12,6 +12,7 @@ import {
   Modal,
   Popconfirm,
   Progress,
+  Radio,
   Row,
   Space,
   Typography,
@@ -27,6 +28,11 @@ interface GoalFormValues {
   deadline?: Dayjs
 }
 
+interface GoalContributionFormValues {
+  amount: number
+  direction: 'add' | 'withdraw'
+}
+
 const moneyFormatter = (value?: number | string) =>
   `${value ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 const moneyParser = (value?: string) => Number(value?.replace(/\./g, '') ?? 0)
@@ -40,21 +46,24 @@ export function GoalsCard() {
   const [moneyGoal, setMoneyGoal] = useState<GoalDto | null>(null)
   const [saving, setSaving] = useState(false)
   const [form] = Form.useForm<GoalFormValues>()
-  const [moneyForm] = Form.useForm<{ currentAmount: number }>()
+  const [moneyForm] = Form.useForm<GoalContributionFormValues>()
 
-  const fail = (reason: unknown) =>
-    message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+  const fail = useCallback(
+    (reason: unknown) => message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.'),
+    [message],
+  )
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setGoals(await api.goals())
-  }
+  }, [])
 
   useEffect(() => {
-    setLoading(true)
-    load()
+    api
+      .goals()
+      .then(setGoals)
       .catch(fail)
       .finally(() => setLoading(false))
-  }, [])
+  }, [fail])
 
   const openCreate = () => {
     setEditing(null)
@@ -75,7 +84,7 @@ export function GoalsCard() {
 
   const openMoney = (goal: GoalDto) => {
     moneyForm.resetFields()
-    moneyForm.setFieldsValue({ currentAmount: goal.currentAmount })
+    moneyForm.setFieldsValue({ amount: 0, direction: 'add' })
     setMoneyGoal(goal)
   }
 
@@ -110,13 +119,11 @@ export function GoalsCard() {
     const values = await moneyForm.validateFields()
     setSaving(true)
     try {
-      await api.updateGoal(moneyGoal.id, {
-        name: moneyGoal.name,
-        targetAmount: moneyGoal.targetAmount,
-        currentAmount: values.currentAmount,
-        deadline: moneyGoal.deadline ?? undefined,
-      })
-      message.success('Đã cập nhật tiền tích lũy.')
+      await api.contributeGoal(
+        moneyGoal.id,
+        values.direction === 'withdraw' ? -values.amount : values.amount,
+      )
+      message.success(values.direction === 'withdraw' ? 'Đã rút khỏi mục tiêu.' : 'Đã ghi nhận khoản góp.')
       setMoneyGoal(null)
       await load()
     } catch (reason) {
@@ -167,7 +174,7 @@ export function GoalsCard() {
               !done &&
               dayjs(goal.deadline).isBefore(dayjs().startOf('day'), 'day')
             return (
-              <Col span={12} key={goal.id}>
+              <Col xs={24} sm={12} key={goal.id}>
                 <Card size="small" loading={loading} styles={{ body: { padding: 14 } }}>
                   <Space direction="vertical" size={10} style={{ width: '100%' }}>
                     <Space style={{ width: '100%', justifyContent: 'space-between' }}>
@@ -179,6 +186,7 @@ export function GoalsCard() {
                           type="text"
                           size="small"
                           icon={<EditOutlined />}
+                          aria-label={`Sửa mục tiêu ${goal.name}`}
                           onClick={() => openEdit(goal)}
                         />
                         <Popconfirm
@@ -188,7 +196,13 @@ export function GoalsCard() {
                           okButtonProps={{ danger: true }}
                           onConfirm={() => remove(goal)}
                         >
-                          <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+                          <Button
+                            type="text"
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined />}
+                            aria-label={`Xóa mục tiêu ${goal.name}`}
+                          />
                         </Popconfirm>
                       </Space>
                     </Space>
@@ -214,7 +228,7 @@ export function GoalsCard() {
                         </Typography.Text>
                       )}
                       <Button size="small" onClick={() => openMoney(goal)}>
-                        Cập nhật tiền
+                        Góp / rút tiền
                       </Button>
                     </Space>
                   </Space>
@@ -274,7 +288,7 @@ export function GoalsCard() {
       </Modal>
 
       <Modal
-        title="Cập nhật tiền tích lũy"
+        title="Góp hoặc rút khỏi mục tiêu"
         open={moneyGoal !== null}
         onCancel={() => setMoneyGoal(null)}
         onOk={() => submitMoney().catch(fail)}
@@ -285,16 +299,26 @@ export function GoalsCard() {
       >
         <Form form={moneyForm} layout="vertical">
           <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-            Mục tiêu: {moneyGoal?.name ?? ''}
+            Mục tiêu: {moneyGoal?.name ?? ''}. Thao tác này cập nhật tiến độ mục tiêu, không tạo giao dịch và không thay đổi số dư ví.
           </Typography.Paragraph>
           <Form.Item
-            name="currentAmount"
-            label="Số tiền hiện tại"
+            name="direction"
+            label="Thao tác"
+            rules={[{ required: true }]}
+          >
+            <Radio.Group>
+              <Radio.Button value="add">Góp thêm</Radio.Button>
+              <Radio.Button value="withdraw">Rút lại</Radio.Button>
+            </Radio.Group>
+          </Form.Item>
+          <Form.Item
+            name="amount"
+            label="Số tiền"
             rules={[{ required: true, message: 'Nhập số tiền.' }]}
           >
             <InputNumber
               style={{ width: '100%' }}
-              min={0}
+              min={1}
               step={100000}
               formatter={moneyFormatter}
               parser={moneyParser}

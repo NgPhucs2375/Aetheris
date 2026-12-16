@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   App as AntApp,
+  Alert,
   Button,
   Card,
   ColorPicker,
@@ -9,25 +10,27 @@ import {
   Input,
   InputNumber,
   Modal,
+  Popconfirm,
   Progress,
   Radio,
   Space,
   Tag,
   Typography,
 } from 'antd'
-import { EditOutlined, PlusOutlined } from '@ant-design/icons'
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
 import {
   api,
   formatMoney,
   TransactionType,
   type CategoryDto,
-  type TransactionDto,
+  type CategorySpendingDto,
   type TransactionTypeValue,
 } from '../../api'
 
 interface CategoriesCardProps {
   categories: CategoryDto[]
-  transactions: TransactionDto[]
+  year: number
+  month: number
   onRefresh: () => Promise<void>
 }
 
@@ -38,8 +41,10 @@ interface CategoryFormValues {
   colorHex?: string
 }
 
-export function CategoriesCard({ categories, transactions, onRefresh }: CategoriesCardProps) {
+export function CategoriesCard({ categories, year, month, onRefresh }: CategoriesCardProps) {
   const { message } = AntApp.useApp()
+  const [spending, setSpending] = useState<CategorySpendingDto[]>([])
+  const [spendingError, setSpendingError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<CategoryDto | null>(null)
   const [saving, setSaving] = useState(false)
@@ -47,6 +52,19 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
 
   const fail = (reason: unknown) =>
     message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+
+  useEffect(() => {
+    api.categorySpending(year, month)
+      .then((result) => {
+        setSpending(result)
+        setSpendingError(null)
+      })
+      .catch((reason: unknown) => {
+        const text = reason instanceof Error ? reason.message : 'Không tải được số liệu danh mục.'
+        setSpendingError(text)
+        message.error(text)
+      })
+  }, [year, month, message])
 
   const openCreate = () => {
     setEditing(null)
@@ -98,13 +116,17 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
     }
   }
 
-  const spentByCategory = (categoryId: string) =>
-    transactions
-      .filter(
-        (transaction) =>
-          transaction.type === TransactionType.Expense && transaction.categoryId === categoryId,
-      )
-      .reduce((total, transaction) => total + transaction.amount, 0)
+  const spendingByCategory = new Map(spending.map((item) => [item.categoryId, item]))
+
+  const remove = async (category: CategoryDto) => {
+    try {
+      await api.deleteCategory(category.id)
+      message.success('Đã xóa danh mục.')
+      await onRefresh()
+    } catch (reason) {
+      fail(reason)
+    }
+  }
 
   return (
     <Card
@@ -116,6 +138,15 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
       }
       styles={{ body: { minHeight: 168 } }}
     >
+      {spendingError && (
+        <Alert
+          type="error"
+          showIcon
+          message="Không tải được số liệu chi tiêu đã quy đổi sang VND"
+          description={spendingError}
+          style={{ marginBottom: 12 }}
+        />
+      )}
       {categories.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -128,9 +159,13 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
       ) : (
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
           {categories.map((category) => {
-            const spent = spentByCategory(category.id)
+            const spent = category.type === TransactionType.Expense
+              ? spendingError
+                ? null
+                : spendingByCategory.get(category.id)?.actualSpent ?? 0
+              : null
             const limit = category.monthlyLimit
-            const percent = limit && limit > 0 ? Math.round((spent / limit) * 100) : null
+            const percent = limit && limit > 0 && spent !== null ? Math.round((spent / limit) * 100) : null
             return (
               <div key={category.id}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
@@ -150,21 +185,44 @@ export function CategoriesCard({ categories, transactions, onRefresh }: Categori
                     </Tag>
                   </Space>
                   <Space size={8}>
-                    {limit ? (
+                    {spent !== null && limit ? (
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {formatMoney(spent)} / {formatMoney(limit)}
                       </Typography.Text>
-                    ) : (
+                    ) : spent !== null ? (
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {formatMoney(spent)}
+                      </Typography.Text>
+                    ) : (
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {spendingError && category.type === TransactionType.Expense
+                          ? 'Không có số liệu'
+                          : 'Không áp dụng hạn mức'}
                       </Typography.Text>
                     )}
                     <Button
                       type="text"
                       size="small"
+                      aria-label={`Sửa danh mục ${category.name}`}
                       icon={<EditOutlined />}
                       onClick={() => openEdit(category)}
                     />
+                    <Popconfirm
+                      title={`Xóa danh mục "${category.name}"?`}
+                      description="Chỉ danh mục chưa được dùng trong giao dịch hoặc mẫu mới xóa được."
+                      okText="Xóa"
+                      cancelText="Hủy"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => remove(category)}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        aria-label={`Xóa danh mục ${category.name}`}
+                        icon={<DeleteOutlined />}
+                      />
+                    </Popconfirm>
                   </Space>
                 </Space>
                 {percent !== null && (

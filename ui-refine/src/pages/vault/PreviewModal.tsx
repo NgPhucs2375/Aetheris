@@ -28,32 +28,27 @@ function decodeUtf8(contentBase64: string): string {
 
 export function PreviewModal({ target, password, onClose }: PreviewModalProps) {
   const { message } = AntApp.useApp()
-  const [data, setData] = useState<VaultPreviewDto | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loaded, setLoaded] = useState<{ id: string; data: VaultPreviewDto | null } | null>(null)
 
   const open = target !== null && password !== null
+  const data = target && loaded?.id === target.id ? loaded.data : null
+  const loading = open && loaded?.id !== target?.id
 
   useEffect(() => {
     if (!target || !password) {
-      setData(null)
-      setLoading(false)
       return
     }
     let cancelled = false
-    setLoading(true)
-    setData(null)
     api
       .previewVault(target.id, password)
       .then((res) => {
-        if (!cancelled) setData(res)
+        if (!cancelled) setLoaded({ id: target.id, data: res })
       })
       .catch((reason) => {
         if (!cancelled) {
+          setLoaded({ id: target.id, data: null })
           message.error(reason instanceof Error ? reason.message : 'Không xem trước được tài liệu.')
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
       })
     return () => {
       cancelled = true

@@ -1,24 +1,46 @@
-import { useEffect, useState } from 'react'
-import { App as AntApp, Card, Empty, Space, Tag, Typography } from 'antd'
+import { useCallback, useEffect, useState } from 'react'
+import { App as AntApp, Button, Card, Empty, Space, Tag, Typography } from 'antd'
 import { CalendarOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { api, formatMoney, TransactionType, type UpcomingBillDto } from '../../api'
 
-export function UpcomingBillsCard() {
-  const { message } = AntApp.useApp()
+interface UpcomingBillsCardProps {
+  onRefresh: () => Promise<void>
+}
+
+export function UpcomingBillsCard({ onRefresh }: UpcomingBillsCardProps) {
+  const { message, modal } = AntApp.useApp()
   const [bills, setBills] = useState<UpcomingBillDto[]>([])
   const [loading, setLoading] = useState(true)
 
+  const load = useCallback(() => api.upcomingBills(30).then(setBills), [])
+
   useEffect(() => {
-    setLoading(true)
-    api
-      .upcomingBills(30)
-      .then(setBills)
+    load()
       .catch((reason: unknown) =>
         message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.'),
       )
       .finally(() => setLoading(false))
-  }, [message])
+  }, [load, message])
+
+  const execute = (bill: UpcomingBillDto) => {
+    modal.confirm({
+      title: 'Ghi nhận khoản định kỳ này?',
+      content: `Tạo giao dịch ${bill.type === TransactionType.Income ? 'thu' : 'chi'} ${formatMoney(bill.amount)} cho "${bill.categoryName}" vào hôm nay và chuyển ngày đến hạn tiếp theo.`,
+      okText: 'Ghi nhận kỳ này',
+      cancelText: 'Hủy',
+      onOk: async () => {
+        try {
+          await api.executeRecurring(bill.transactionId, new Date().toISOString())
+          message.success('Đã ghi nhận giao dịch định kỳ.')
+          await Promise.all([load(), onRefresh()])
+        } catch (reason) {
+          message.error(reason instanceof Error ? reason.message : 'Không ghi nhận được kỳ định kỳ.')
+          throw reason
+        }
+      },
+    })
+  }
 
   return (
     <Card
@@ -74,6 +96,11 @@ export function UpcomingBillsCard() {
                   <Typography.Text style={{ color: urgent ? '#F04438' : undefined, fontSize: 12 }}>
                     {days < 0 ? `quá hạn ${-days} ngày` : days === 0 ? 'đến hạn hôm nay' : `còn ${days} ngày`}
                   </Typography.Text>
+                  {days <= 0 && (
+                    <Button size="small" type="primary" onClick={() => execute(bill)}>
+                      Ghi nhận
+                    </Button>
+                  )}
                 </Space>
               </Space>
             )

@@ -4,20 +4,34 @@ using PersonalWorkspace.Application.Common.Interfaces;
 using PersonalWorkspace.Infrastructure.Backup;
 using PersonalWorkspace.Infrastructure.Native;
 using PersonalWorkspace.Infrastructure.Persistence;
+
 namespace PersonalWorkspace.Infrastructure;
 
 public static class DependencyInjection
 {
+    private static readonly SqlitePragmaInterceptor PragmaInterceptor = new();
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string databasePath)
     {
-        services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseSqlite($"Data Source={databasePath}"));
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
 
-        services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
+        var dbDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath));
+        if (!string.IsNullOrEmpty(dbDirectory))
+        {
+            Directory.CreateDirectory(dbDirectory);
+        }
+
+        services.AddDbContext<ApplicationDbContext>(options =>
+            options
+                .UseSqlite($"Data Source={databasePath}")
+                .AddInterceptors(PragmaInterceptor));
+
+        services.AddScoped<IApplicationDbContext>(provider =>
+            provider.GetRequiredService<ApplicationDbContext>());
 
         services.AddSingleton<IVaultCryptoService, VaultCryptoService>();
         services.AddSingleton<ISchedulerService, SchedulerService>();
-        services.AddSingleton<IBackupService>(new BackupService(databasePath));
+        services.AddSingleton<IBackupService>(_ => new BackupService(databasePath));
 
         return services;
     }

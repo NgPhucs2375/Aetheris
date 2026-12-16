@@ -27,6 +27,13 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                         .HasMaxLength(9)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal?>("MonthlyLimit")
                         .HasPrecision(18, 2)
                         .HasColumnType("TEXT");
@@ -38,6 +45,9 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Type")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -65,13 +75,22 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<uint>("RowVersion")
+                        .HasColumnType("INTEGER");
+
                     b.Property<decimal>("TargetAmount")
                         .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
                     b.HasIndex("Deadline");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
 
                     b.ToTable("Goals", (string)null);
                 });
@@ -107,6 +126,9 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                     b.Property<int>("Type")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("WalletId")
                         .HasColumnType("TEXT");
 
@@ -125,8 +147,14 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Description")
-                        .HasMaxLength(2000)
+                        .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("DocumentId")
@@ -137,6 +165,11 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("EstimatedMinutes")
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
 
                     b.Property<Guid?>("ParentId")
                         .HasColumnType("TEXT");
@@ -167,13 +200,18 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DocumentId");
 
+                    b.HasIndex("DueDate");
+
                     b.HasIndex("ParentId");
 
-                    b.HasIndex("Status");
+                    b.HasIndex("IsDeleted", "Status");
 
                     b.HasIndex("ScheduledStart", "ScheduledEnd");
 
@@ -211,8 +249,19 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsAdjustment")
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsRecurring")
                         .HasColumnType("INTEGER");
@@ -227,15 +276,17 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                     b.Property<int?>("RecurrenceInterval")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("RecurrenceUnit")
-                        .HasMaxLength(20)
-                        .HasColumnType("TEXT");
-
                     b.Property<DateTime>("TransactionDate")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Type")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Unit")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<Guid>("WalletId")
                         .HasColumnType("TEXT");
@@ -246,11 +297,11 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("NextDueDate");
-
-                    b.HasIndex("TransactionDate");
-
                     b.HasIndex("WalletId");
+
+                    b.HasIndex("IsDeleted", "TransactionDate");
+
+                    b.HasIndex("IsDeleted", "IsRecurring", "NextDueDate");
 
                     b.ToTable("Transactions", (string)null);
                 });
@@ -291,6 +342,9 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                     b.Property<long>("OriginalSizeBytes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("PurgedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Status")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
@@ -305,6 +359,9 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("VaultFilePath")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -316,6 +373,8 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Folder");
 
                     b.HasIndex("Status");
 
@@ -332,6 +391,9 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
 
                     b.Property<decimal>("Balance")
                         .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Currency")
@@ -351,6 +413,12 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<uint>("RowVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.ToTable("Wallets", (string)null);
@@ -361,13 +429,13 @@ namespace PersonalWorkspace.Infrastructure.Persistence.Migrations
                     b.HasOne("PersonalWorkspace.Domain.Entities.Category", null)
                         .WithMany()
                         .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("PersonalWorkspace.Domain.Entities.Wallet", null)
                         .WithMany()
                         .HasForeignKey("WalletId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

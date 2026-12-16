@@ -21,6 +21,13 @@ import { NotificationBell } from './components/NotificationBell'
 
 export type PageKey = 'dashboard' | 'finance' | 'vault' | 'schedule' | 'settings'
 
+const TODAY_LABEL = new Date().toLocaleDateString('vi-VN', {
+  weekday: 'long',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+})
+
 const menuItems = [
   { key: 'dashboard', icon: <AppstoreOutlined />, label: 'Tổng quan' },
   { key: 'finance', icon: <WalletOutlined />, label: 'Tài chính' },
@@ -100,8 +107,9 @@ export default function App() {
             </Layout.Sider>
             <Layout style={{ minWidth: 0 }}>
               <Layout.Header
+                className="pw-app-header"
                 style={{
-                  background: '#FFFFFF',
+                  background: 'var(--pw-bg)',
                   borderBottom: '1px solid var(--pw-border)',
                   paddingInline: 28,
                   lineHeight: '60px',
@@ -123,16 +131,14 @@ export default function App() {
                   </Typography.Text>
                   <NotificationBell />
                   <Typography.Text type="secondary" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                    {new Date().toLocaleDateString('vi-VN', {
-                      weekday: 'long',
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric',
-                    })}
+                    {TODAY_LABEL}
                   </Typography.Text>
                 </Space>
               </Layout.Header>
-              <Layout.Content style={{ padding: 28, minWidth: 0, overflowX: 'auto' }}>
+              <Layout.Content
+                className="pw-app-content"
+                style={{ padding: 28, minWidth: 0, overflowX: 'hidden' }}
+              >
                 <div key={page} className="pw-page-enter">
                   {page === 'dashboard' && <DashboardPage onNavigate={setPage} />}
                   {page === 'finance' && <FinancePage />}

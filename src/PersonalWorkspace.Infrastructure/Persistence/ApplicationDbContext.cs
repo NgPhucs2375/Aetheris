@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PersonalWorkspace.Application.Common.Interfaces;
+using PersonalWorkspace.Domain.Common;
 using PersonalWorkspace.Domain.Entities;
 
 namespace PersonalWorkspace.Infrastructure.Persistence;
@@ -23,5 +24,27 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
         base.OnModelCreating(modelBuilder);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var utcNow = DateTime.UtcNow;
+
+        foreach (var entry in ChangeTracker.Entries<BaseEntity>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                if (entry.Entity.CreatedAt == default)
+                {
+                    entry.Entity.CreatedAt = utcNow;
+                }
+            }
+            else if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.UpdatedAt = utcNow;
+            }
+        }
+
+        return base.SaveChangesAsync(cancellationToken);
     }
 }

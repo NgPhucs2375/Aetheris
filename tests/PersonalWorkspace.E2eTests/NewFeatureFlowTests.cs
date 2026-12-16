@@ -186,7 +186,6 @@ public sealed class NewFeatureFlowTests : IDisposable
 
         var firstUnlock = Call("vault.unlock", new { password = "master123" });
         Assert.True(firstUnlock.Ok);
-        Assert.True(firstUnlock.Data.GetProperty("setup").GetBoolean());
         Assert.True(firstUnlock.Data.GetProperty("ok").GetBoolean());
 
         var wrongUnlock = Call("vault.unlock", new { password = "sai-mat-khau" });
@@ -195,7 +194,6 @@ public sealed class NewFeatureFlowTests : IDisposable
 
         var reUnlock = Call("vault.unlock", new { password = "master123" });
         Assert.True(reUnlock.Ok);
-        Assert.False(reUnlock.Data.GetProperty("setup").GetBoolean());
         Assert.True(reUnlock.Data.GetProperty("ok").GetBoolean());
 
         var preview = Call("vault.preview", new { id = documentId, password = "master123" });

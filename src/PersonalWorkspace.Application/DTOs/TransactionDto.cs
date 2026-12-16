@@ -17,7 +17,7 @@ public sealed record TransactionDto(
     Guid? AttachmentDocId,
     string? DocumentTitle,
     bool IsRecurring,
-    RecurrenceUnit? Unit,
+    string? RecurrenceUnit,
     int? RecurrenceInterval,
     DateTime? NextDueDate,
     bool IsAdjustment);

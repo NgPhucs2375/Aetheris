@@ -14,15 +14,8 @@ export function ExportDialog({ target, sessionPassword, onClose }: ExportDialogP
   const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
-    if (!target) return
-    form.resetFields()
-    setExporting(false)
-  }, [target, form])
-
-  useEffect(() => {
     if (!target || !sessionPassword) return
     let cancelled = false
-    setExporting(true)
     api
       .exportVault(target.id, sessionPassword)
       .then((result) => {

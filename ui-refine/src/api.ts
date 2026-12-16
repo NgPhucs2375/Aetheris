@@ -65,6 +65,18 @@ export interface CategoryDto {
   colorHex: string | null
 }
 
+export interface CategorySpendingDto {
+  categoryId: string
+  categoryName: string
+  colorHex: string | null
+  monthlyLimit: number | null
+  actualSpent: number
+  remaining: number | null
+  usagePercent: number | null
+  status: number
+  shouldEscalateAlert: boolean
+}
+
 export interface TransactionDto {
   id: string
   walletId: string
@@ -139,7 +151,6 @@ export interface VaultPreviewDto {
 }
 
 export interface VaultUnlockResult {
-  setup: boolean
   ok: boolean
 }
 
@@ -303,6 +314,8 @@ export interface GoalPayload {
 export interface PingResult {
   pong: boolean
   version: string
+  appVersion?: string
+  logDirectory?: string
 }
 
 export interface LedgerTemplateDto {
@@ -333,11 +346,137 @@ export interface LedgerLockStateDto {
   lockedUntil: string | null
 }
 
+export interface VaultSummaryDto {
+  isMasterPasswordConfigured: boolean
+  totalActiveDocuments: number
+  securedCount: number
+  archivedCount: number
+  purgedCount: number
+  totalOriginalSizeBytes: number
+  totalEncryptedSizeBytes: number
+  folders: { folder: string; documentCount: number }[]
+}
+
+export interface WalletOverviewDto {
+  year: number
+  month: number
+  balancesByCurrency: { currency: string; totalBalance: number; activeWalletCount: number }[]
+  wallets: {
+    walletId: string
+    walletName: string
+    currency: string
+    currentBalance: number
+    isArchived: boolean
+    monthlyIncome: number
+    monthlyExpense: number
+    netChange: number
+  }[]
+}
+
+export interface PendingTemplateDto {
+  id: string
+  name: string
+  type: TransactionTypeValue
+  walletId: string
+  walletName: string
+  categoryId: string
+  categoryName: string
+  categoryColorHex: string | null
+  amount: number
+  note: string | null
+  dayOfMonth: number
+  expectedDate: string
+}
+
+export interface BackupManifestDto {
+  schemaVersion: string
+  createdAtUtc: string
+  walletCount: number
+  transactionCount: number
+  documentCount: number
+  taskCount: number
+  totalSizeBytes: number
+}
+
+export interface SystemDiagnosticsDto {
+  vaultRootPath: string
+  vaultDirectoryExists: boolean
+  availableDiskFreeBytes: number
+  activeDocumentsInDb: number
+  physicalVaultFilesOnDisk: number
+  missingPhysicalFilesCount: number
+  orphanPhysicalFilesCount: number
+  ledgerLockedMonth: string | null
+}
+
+export interface LedgerMonthlySummaryDto {
+  year: number
+  month: number
+  isLocked: boolean
+  totalTransactions: number
+  adjustmentCount: number
+  totalIncomeVnd: number
+  totalExpenseVnd: number
+  netCashflowVnd: number
+}
+
+export interface ScheduleOverviewDto {
+  backlogCount: number
+  scheduledCount: number
+  inProgressCount: number
+  completedCount: number
+  overdueCount: number
+  dueTodayCount: number
+  totalEstimatedMinutesRemaining: number
+  todayTasks: TaskDto[]
+}
+
+export interface DailyTimeBlockingDto {
+  date: string
+  totalWorkMinutes: number
+  scheduledMinutes: number
+  completedMinutes: number
+  freeMinutes: number
+  utilizationPercent: number
+  tasks: TaskDto[]
+}
+
+export interface DashboardFocusDto {
+  todaySchedule: {
+    id: string
+    title: string
+    priority: number
+    status: number
+    scheduledStart: string | null
+    scheduledEnd: string | null
+    dueDate: string | null
+  }[]
+  upcomingRecurring: UpcomingBillDto[]
+  nearCompletedGoals: {
+    id: string
+    name: string
+    targetAmount: number
+    currentAmount: number
+    progressPercent: number
+    deadline: string | null
+  }[]
+}
+
+export interface TaskTagStatDto {
+  tag: string
+  taskCount: number
+  activeCount: number
+}
+
 export const api = {
   ping: () => invoke<PingResult>('system.ping'),
   dashboard: () => invoke<DashboardSummaryDto>('dashboard.summary'),
+  dashboardFocus: () => invoke<DashboardFocusDto>('dashboard.focus'),
+  financialHealthPulse: () => invoke<unknown>('dashboard.pulse'),
 
   wallets: () => invoke<WalletDto[]>('wallets.list'),
+  walletOverview: (year: number, month: number) =>
+    invoke<WalletOverviewDto>('wallets.overview', { year, month }),
   createWallet: (name: string, balance: number, currency = 'VND') =>
     invoke<string>('wallets.create', { name, balance, currency }),
   updateWallet: (id: string, name: string, currency: string) =>
@@ -345,11 +484,24 @@ export const api = {
   archiveWallet: (id: string, archived: boolean) =>
     invoke<null>('wallets.archive', { id, archived }),
   deleteWallet: (id: string) => invoke<null>('wallets.delete', { id }),
+  transferBetweenWallets: (payload: {
+    sourceWalletId: string
+    destinationWalletId: string
+    amount: number
+    exchangeRate?: number
+    transactionDate?: string
+    note?: string
+  }) => invoke<null>('wallets.transfer', payload),
+  adjustWalletBalance: (walletId: string, actualBalance: number, note?: string) =>
+    invoke<string | null>('wallets.adjust', { walletId, actualBalance, note }),
 
   categories: () => invoke<CategoryDto[]>('categories.list'),
   createCategory: (payload: CreateCategoryPayload) =>
     invoke<string>('categories.create', payload),
   updateCategory: (payload: UpdateCategoryPayload) => invoke<null>('categories.update', payload),
+  deleteCategory: (id: string) => invoke<null>('categories.delete', { id }),
+  categorySpending: (year: number, month: number) =>
+    invoke<CategorySpendingDto[]>('categories.spending', { year, month }),
 
   transactions: (year: number, month: number) =>
     invoke<TransactionDto[]>('transactions.list', { year, month }),
@@ -359,14 +511,31 @@ export const api = {
     invoke<null>('transactions.update', payload),
   deleteTransaction: (id: string) => invoke<null>('transactions.delete', { id }),
   upcomingBills: (days: number) => invoke<UpcomingBillDto[]>('transactions.upcoming', { days }),
+  executeRecurring: (transactionId: string, actualDate?: string) =>
+    invoke<CreateTransactionResult>('transactions.executeRecurring', { transactionId, actualDate }),
 
   goals: () => invoke<GoalDto[]>('goals.list'),
   createGoal: (payload: GoalPayload) => invoke<string>('goals.create', payload),
   updateGoal: (id: string, payload: GoalPayload) =>
     invoke<null>('goals.update', { id, ...payload }),
   deleteGoal: (id: string) => invoke<null>('goals.delete', { id }),
+  contributeGoal: (id: string, amountDelta: number) =>
+    invoke<GoalDto>('goals.contribute', { id, amountDelta }),
+  goalsSummary: () => invoke<{
+    totalGoals: number
+    activeGoals: number
+    completedGoals: number
+    totalTargetAmount: number
+    totalSavedAmount: number
+    overallProgressPercent: number
+  }>('goals.summary'),
 
   vault: () => invoke<VaultDocumentDto[]>('vault.list'),
+  vaultSummary: () => invoke<VaultSummaryDto>('vault.summary'),
+  setupVaultPassword: (password: string) =>
+    invoke<null>('vault.setuppassword', { password }),
+  changeVaultPassword: (currentPassword: string, newPassword: string) =>
+    invoke<number>('vault.changepassword', { currentPassword, newPassword }),
   importVault: (payload: ImportVaultPayload) => invoke<string>('vault.import', payload),
   exportVault: (id: string, password: string) =>
     invoke<ExportedDocumentDto>('vault.export', { id, password }),
@@ -382,6 +551,7 @@ export const api = {
   searchVault: (query: string) => invoke<VaultSearchResultDto[]>('vault.search', { query }),
 
   tasks: () => invoke<TaskDto[]>('tasks.list'),
+  taskTags: () => invoke<TaskTagStatDto[]>('tasks.tags'),
   createTask: (payload: CreateTaskPayload) => invoke<string>('tasks.create', payload),
   updateTask: (payload: UpdateTaskPayload) => invoke<null>('tasks.update', payload),
   deleteTask: (id: string) => invoke<null>('tasks.delete', { id }),
@@ -389,6 +559,12 @@ export const api = {
     invoke<number>('tasks.transition', { id, action }),
 
   previewSchedule: () => invoke<SchedulePreviewDto>('schedule.preview'),
+  scheduleOverview: () => invoke<ScheduleOverviewDto>('schedule.overview'),
+  dailyTimeBlocking: (date: string) => invoke<DailyTimeBlockingDto>('schedule.daily', { date }),
+  upcomingReminders: (windowMinutes: number) =>
+    invoke<unknown[]>('schedule.reminders', { windowMinutes }),
+  taskDetail: (id: string) =>
+    invoke<{ task: TaskDto; subtasks: TaskDto[] }>('tasks.detail', { id }),
   applySchedule: (assignments: ScheduleAssignmentDto[]) =>
     invoke<number>('schedule.apply', { assignments }),
 
@@ -410,6 +586,16 @@ export const api = {
   openVaultExternal: (id: string, password: string) =>
     invoke<{ path: string }>('vault.openexternal', { id, password }),
   createBackup: () => invoke<string>('backup.create'),
+  pickBackup: async () => {
+    const result = await invoke<{ path: string | null }>('dialog.pickbackup')
+    return result?.path ?? null
+  },
+  inspectBackup: (zipFilePath: string) =>
+    invoke<BackupManifestDto>('backup.inspect', { zipFilePath }),
+  restoreBackup: (zipFilePath: string) =>
+    invoke<{ restored: boolean }>('backup.restore', { zipFilePath }),
+  systemDiagnostics: () => invoke<SystemDiagnosticsDto>('settings.diagnostics'),
+  resetSettings: () => invoke<null>('settings.reset'),
 
   templates: () => invoke<LedgerTemplateDto[]>('templates.list'),
   createTemplate: (payload: LedgerTemplatePayload) =>
@@ -418,8 +604,14 @@ export const api = {
     invoke<null>('templates.update', { id, ...payload }),
   deleteTemplate: (id: string) => invoke<null>('templates.delete', { id }),
   applyTemplate: (id: string) => invoke<CreateTransactionResult>('templates.apply', { id }),
+  pendingTemplates: (year: number, month: number) =>
+    invoke<PendingTemplateDto[]>('templates.pending', { year, month }),
+  applyTemplateBatch: (templateIds: string[], year: number, month: number) =>
+    invoke<number>('templates.applyBatch', { templateIds, year, month }),
 
   ledgerLockState: () => invoke<LedgerLockStateDto>('ledger.lockstate'),
+  ledgerMonthlySummary: (year: number, month: number) =>
+    invoke<LedgerMonthlySummaryDto>('ledger.monthlysummary', { year, month }),
   setLedgerLock: (lockedMonth: string | null) =>
     invoke<string | null>('ledger.setlock', { lockedMonth }),
 }

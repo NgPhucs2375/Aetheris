@@ -140,6 +140,8 @@ const mockGoals = [
 let mockLockedMonth: string | null = null
 let mockVaultRoot = 'C:\\Users\\you\\PersonalVault'
 let mockVaultAutoLock = 10
+let mockVaultConfigured = false
+const mockAppliedTemplateIds = new Set<string>()
 
 const mockTemplates = [
   { id: 'tp1', name: 'Tiền nhà', type: 2, walletId: 'w2', walletName: 'Vietcombank', categoryId: 'c1', categoryName: 'Ăn uống', amount: 3_500_000, note: 'Chuyển khoản chủ nhà', dayOfMonth: 5 },
@@ -162,8 +164,76 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
       ],
     }
   }
+  if (action === 'dashboard.focus') {
+    return {
+      todaySchedule: mockTasks.filter((task) => task.scheduledStart && (task.status === 2 || task.status === 3)),
+      upcomingRecurring: [],
+      nearCompletedGoals: mockGoals.filter((goal) => goal.currentAmount / goal.targetAmount >= 0.8),
+    }
+  }
+  if (action === 'dashboard.pulse') return { status: 'healthy', alerts: [] }
   if (action === 'wallets.list') return [...mockWallets]
+  if (action === 'wallets.overview') {
+    const balancesByCurrency = [...new Set(mockWallets.filter((wallet) => !wallet.isArchived).map((wallet) => wallet.currency))]
+      .map((currency) => ({
+        currency,
+        totalBalance: mockWallets
+          .filter((wallet) => !wallet.isArchived && wallet.currency === currency)
+          .reduce((sum, wallet) => sum + wallet.balance, 0),
+        activeWalletCount: mockWallets.filter((wallet) => !wallet.isArchived && wallet.currency === currency).length,
+      }))
+    return { year: new Date().getFullYear(), month: new Date().getMonth() + 1, balancesByCurrency, wallets: [] }
+  }
+  if (action === 'wallets.transfer') {
+    const p = payload as { sourceWalletId: string; destinationWalletId: string; amount: number; exchangeRate?: number }
+    const source = mockWallets.find((wallet) => wallet.id === p.sourceWalletId)
+    const destination = mockWallets.find((wallet) => wallet.id === p.destinationWalletId)
+    if (!source || !destination || source.id === destination.id) throw new Error('Chọn hai ví khác nhau.')
+    if (source.balance < p.amount) throw new Error('Số dư ví nguồn không đủ.')
+    if (source.currency !== destination.currency && (!p.exchangeRate || p.exchangeRate <= 0)) {
+      throw new Error('Nhập tỷ giá quy đổi hợp lệ.')
+    }
+    source.balance -= p.amount
+    destination.balance += source.currency === destination.currency ? p.amount : p.amount * (p.exchangeRate ?? 1)
+    return null
+  }
+  if (action === 'wallets.adjust') {
+    const p = payload as { walletId: string; actualBalance: number }
+    const wallet = mockWallets.find((item) => item.id === p.walletId)
+    if (!wallet) throw new Error('Ví không tồn tại.')
+    wallet.balance = p.actualBalance
+    return null
+  }
   if (action === 'categories.list') return [...mockCategories]
+  if (action === 'categories.spending') {
+    const p = payload as { year: number; month: number }
+    return mockCategories
+      .filter((category) => category.type === 2)
+      .map((category) => {
+        const actualSpent = mockTransactions
+          .filter((transaction) => {
+            const date = new Date(transaction.transactionDate)
+            return transaction.type === 2
+              && transaction.categoryId === category.id
+              && date.getFullYear() === p.year
+              && date.getMonth() + 1 === p.month
+          })
+          .reduce((sum, transaction) => sum + transaction.amount, 0)
+        const limit = category.monthlyLimit
+        const usagePercent = limit && limit > 0 ? actualSpent / limit * 100 : null
+        return {
+          categoryId: category.id,
+          categoryName: category.name,
+          colorHex: category.colorHex,
+          monthlyLimit: limit,
+          actualSpent,
+          remaining: limit === null ? null : limit - actualSpent,
+          usagePercent,
+          status: usagePercent !== null && usagePercent >= 100 ? 3 : usagePercent !== null && usagePercent >= 75 ? 2 : 1,
+          shouldEscalateAlert: usagePercent !== null && usagePercent >= 100,
+        }
+      })
+  }
   if (action === 'transactions.list') {
     const p = payload as { year: number; month: number }
     return mockTransactions
@@ -172,6 +242,25 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
         return d.getFullYear() === p.year && d.getMonth() + 1 === p.month
       })
       .map((t) => ({ ...t }))
+  }
+  if (action === 'ledger.monthlysummary') {
+    const p = payload as { year: number; month: number }
+    const monthly = mockTransactions.filter((transaction) => {
+      const date = new Date(transaction.transactionDate)
+      return date.getFullYear() === p.year && date.getMonth() + 1 === p.month
+    })
+    const totalIncomeVnd = monthly.filter((transaction) => transaction.type === 1).reduce((sum, transaction) => sum + transaction.amount, 0)
+    const totalExpenseVnd = monthly.filter((transaction) => transaction.type === 2).reduce((sum, transaction) => sum + transaction.amount, 0)
+    return {
+      year: p.year,
+      month: p.month,
+      isLocked: false,
+      totalTransactions: monthly.length,
+      adjustmentCount: monthly.filter((transaction) => transaction.isAdjustment).length,
+      totalIncomeVnd,
+      totalExpenseVnd,
+      netCashflowVnd: totalIncomeVnd - totalExpenseVnd,
+    }
   }
   if (action === 'transactions.create') {
     const p = payload as {
@@ -209,7 +298,63 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
     return { id: tx.id, walletBalance: wallet?.balance ?? 0, budgetStatus: null }
   }
   if (action === 'vault.list') return mockVault
+  if (action === 'vault.summary') {
+    const active = mockVault.filter((document) => document.status !== 4)
+    return {
+      isMasterPasswordConfigured: mockVaultConfigured,
+      totalActiveDocuments: active.length,
+      securedCount: active.filter((document) => document.status === 2).length,
+      archivedCount: active.filter((document) => document.status === 3).length,
+      purgedCount: mockVault.filter((document) => document.status === 4).length,
+      totalOriginalSizeBytes: active.reduce((sum, document) => sum + document.originalSizeBytes, 0),
+      totalEncryptedSizeBytes: active.reduce((sum, document) => sum + document.encryptedSizeBytes, 0),
+      folders: [],
+    }
+  }
   if (action === 'tasks.list') return mockTasks
+  if (action === 'tasks.tags') {
+    const tagCounts = new Map<string, { taskCount: number; activeCount: number }>()
+    mockTasks.forEach((task) => {
+      ;(task.tags ?? '').split(',').map((tag) => tag.trim()).filter(Boolean).forEach((tag) => {
+        const stats = tagCounts.get(tag) ?? { taskCount: 0, activeCount: 0 }
+        stats.taskCount += 1
+        if (task.status === 1 || task.status === 2 || task.status === 3 || task.status === 5) stats.activeCount += 1
+        tagCounts.set(tag, stats)
+      })
+    })
+    return [...tagCounts].map(([tag, stats]) => ({ tag, ...stats }))
+  }
+  if (action === 'tasks.detail') {
+    const p = payload as { id: string }
+    const task = mockTasks.find((item) => item.id === p.id)
+    if (!task) throw new Error('Công việc không tồn tại.')
+    return { task, subtasks: mockTasks.filter((item) => item.parentId === p.id) }
+  }
+  if (action === 'schedule.overview') {
+    return {
+      backlogCount: mockTasks.filter((task) => task.status === 1).length,
+      scheduledCount: mockTasks.filter((task) => task.status === 2).length,
+      inProgressCount: mockTasks.filter((task) => task.status === 3).length,
+      completedCount: mockTasks.filter((task) => task.status === 4).length,
+      overdueCount: mockTasks.filter((task) => task.status === 5).length,
+      dueTodayCount: mockTasks.filter((task) => task.dueDate && new Date(task.dueDate).toDateString() === new Date().toDateString()).length,
+      totalEstimatedMinutesRemaining: mockTasks.filter((task) => task.status !== 4 && task.status !== 6).reduce((sum, task) => sum + task.estimatedMinutes, 0),
+      todayTasks: mockTasks.filter((task) => task.scheduledStart && new Date(task.scheduledStart).toDateString() === new Date().toDateString()),
+    }
+  }
+  if (action === 'schedule.daily') {
+    const scheduledMinutes = mockTasks.filter((task) => task.scheduledStart && new Date(task.scheduledStart).toDateString() === new Date().toDateString()).reduce((sum, task) => sum + task.estimatedMinutes, 0)
+    return {
+      date: new Date().toISOString(),
+      totalWorkMinutes: 480,
+      scheduledMinutes,
+      completedMinutes: 0,
+      freeMinutes: Math.max(0, 480 - scheduledMinutes),
+      utilizationPercent: Math.min(100, scheduledMinutes / 480 * 100),
+      tasks: mockTasks.filter((task) => task.scheduledStart && new Date(task.scheduledStart).toDateString() === new Date().toDateString()),
+    }
+  }
+  if (action === 'schedule.reminders') return []
   if (action === 'schedule.preview') {
     return {
       assignments: [
@@ -265,13 +410,70 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
   if (action === 'backup.create') {
     return 'C:\\Users\\you\\PersonalWorkspace\\Backups\\workspace-backup-mock.zip'
   }
+  if (action === 'dialog.pickbackup') {
+    return { path: 'C:\\Users\\you\\PersonalWorkspace\\Backups\\workspace-backup-mock.zip' }
+  }
+  if (action === 'backup.inspect') {
+    return {
+      schemaVersion: '1',
+      createdAtUtc: new Date().toISOString(),
+      walletCount: mockWallets.length,
+      transactionCount: mockTransactions.length,
+      documentCount: mockVault.length,
+      taskCount: mockTasks.length,
+      totalSizeBytes: 4_800_000,
+    }
+  }
+  if (action === 'backup.restore') return { restored: true }
+  if (action === 'settings.diagnostics') {
+    return {
+      vaultRootPath: mockVaultRoot,
+      vaultDirectoryExists: true,
+      availableDiskFreeBytes: 20_000_000_000,
+      activeDocumentsInDb: mockVault.filter((document) => document.status !== 4).length,
+      physicalVaultFilesOnDisk: mockVault.length,
+      missingPhysicalFilesCount: 0,
+      orphanPhysicalFilesCount: 0,
+      ledgerLockedMonth: mockLockedMonth,
+    }
+  }
+  if (action === 'settings.reset') return null
   if (action === 'goals.list') return mockGoals
+  if (action === 'goals.contribute') {
+    const p = payload as { id: string; amountDelta: number }
+    const goal = mockGoals.find((candidate) => candidate.id === p.id)
+    if (!goal) throw new Error('Mục tiêu không tồn tại.')
+    goal.currentAmount = Math.max(0, Math.min(goal.targetAmount, goal.currentAmount + p.amountDelta))
+    return { ...goal, remainingAmount: goal.targetAmount - goal.currentAmount, progressPercent: goal.currentAmount / goal.targetAmount * 100, isCompleted: goal.currentAmount >= goal.targetAmount }
+  }
+  if (action === 'goals.summary') {
+    const totalTargetAmount = mockGoals.reduce((sum, goal) => sum + goal.targetAmount, 0)
+    const totalSavedAmount = mockGoals.reduce((sum, goal) => sum + goal.currentAmount, 0)
+    const completedGoals = mockGoals.filter((goal) => goal.currentAmount >= goal.targetAmount).length
+    return {
+      totalGoals: mockGoals.length,
+      activeGoals: mockGoals.length - completedGoals,
+      completedGoals,
+      totalTargetAmount,
+      totalSavedAmount,
+      overallProgressPercent: totalTargetAmount ? totalSavedAmount / totalTargetAmount * 100 : 0,
+    }
+  }
   if (action === 'transactions.upcoming') {
     return [
       { transactionId: 'tr7', categoryName: 'Ăn uống', categoryColorHex: '#F04438', walletName: 'Vietcombank', amount: 3_500_000, type: 2, dueDate: at(3, 9, 0), note: 'Tiền nhà' },
     ]
   }
-  if (action === 'vault.unlock') return { setup: false, ok: true }
+  if (action === 'vault.setuppassword') {
+    const p = payload as { password?: string }
+    if (!p.password || p.password.length < 8) throw new Error('Mật khẩu cần ít nhất 8 ký tự.')
+    mockVaultConfigured = true
+    return null
+  }
+  if (action === 'vault.unlock') {
+    if (!mockVaultConfigured) throw new Error('Kho chưa được thiết lập mật khẩu chính.')
+    return { setup: false, ok: true }
+  }
   if (action === 'vault.integrity') {
     return mockVault.map((document) => ({ id: document.id, title: document.title, ok: true, message: null }))
   }
@@ -282,6 +484,16 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
   if (action === 'vault.export') return { fileName: 'mock.txt', contentBase64: '' }
 
   if (action === 'templates.list') return [...mockTemplates]
+  if (action === 'templates.pending') return [...mockTemplates].map((template) => ({
+    ...template,
+    categoryColorHex: mockCategories.find((category) => category.id === template.categoryId)?.colorHex ?? null,
+    expectedDate: at(0, 9, 0),
+  })).filter((template) => !mockAppliedTemplateIds.has(template.id))
+  if (action === 'templates.applyBatch') {
+    const p = payload as { templateIds?: string[] }
+    p.templateIds?.forEach((id) => mockAppliedTemplateIds.add(id))
+    return p.templateIds?.length ?? 0
+  }
   if (action === 'templates.create') {
     const p = payload as { name: string }
     mockTemplates.push({
@@ -305,6 +517,7 @@ function mockResponse(action: string, payload: unknown = {}): unknown {
     return null
   }
   if (action === 'templates.apply') {
+    mockAppliedTemplateIds.add((payload as { id: string }).id)
     return { id: 'tr-tpl-' + Date.now(), walletBalance: 12_500_000, budgetStatus: null }
   }
   if (action === 'ledger.lockstate') {
@@ -332,6 +545,9 @@ const LONG_RUNNING_ACTIONS = new Set([
   'vault.export',
   'vault.integrity',
   'backup.create',
+  'backup.inspect',
+  'backup.restore',
+  'dialog.pickbackup',
   'ledger.exportexcel',
 ])
 

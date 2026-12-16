@@ -1,13 +1,21 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { App as AntApp, Card, Col, DatePicker, Row, Space, Statistic, Tabs, Typography } from 'antd'
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
-  WalletOutlined,
 } from '@ant-design/icons'
 import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
-import { api, TransactionType, type CategoryDto, type TransactionDto, type WalletDto } from '../../api'
+import {
+  api,
+  formatMoney,
+  formatMoneyByCurrency,
+  type CategoryDto,
+  type LedgerMonthlySummaryDto,
+  type TransactionDto,
+  type WalletDto,
+  type WalletOverviewDto,
+} from '../../api'
 import { PageHeader } from '../../components/PageHeader'
 import { WalletsCard } from './WalletsCard'
 import { CategoriesCard } from './CategoriesCard'
@@ -23,42 +31,53 @@ export function FinancePage() {
   const [wallets, setWallets] = useState<WalletDto[]>([])
   const [categories, setCategories] = useState<CategoryDto[]>([])
   const [transactions, setTransactions] = useState<TransactionDto[]>([])
+  const [walletOverview, setWalletOverview] = useState<WalletOverviewDto | null>(null)
+  const [ledgerSummary, setLedgerSummary] = useState<LedgerMonthlySummaryDto | null>(null)
   const [month, setMonth] = useState<Dayjs>(() => dayjs())
   const [loading, setLoading] = useState(true)
   const [lockedMonth, setLockedMonth] = useState<string | null>(null)
 
-  const fail = (reason: unknown) =>
-    message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.')
+  const fail = useCallback(
+    (reason: unknown) => message.error(reason instanceof Error ? reason.message : 'Đã có lỗi xảy ra.'),
+    [message],
+  )
 
   const loadAll = async (selectedMonth: Dayjs) => {
-    const [walletList, categoryList, transactionList, lockState] = await Promise.all([
+    const [walletList, categoryList, transactionList, lockState, overview, summary] = await Promise.all([
       api.wallets(),
       api.categories(),
       api.transactions(selectedMonth.year(), selectedMonth.month() + 1),
       api.ledgerLockState(),
+      api.walletOverview(selectedMonth.year(), selectedMonth.month() + 1),
+      api.ledgerMonthlySummary(selectedMonth.year(), selectedMonth.month() + 1),
     ])
     setWallets(walletList)
     setCategories(categoryList)
     setTransactions(transactionList)
     setLockedMonth(lockState.lockedMonth)
+    setWalletOverview(overview)
+    setLedgerSummary(summary)
     setLoading(false)
   }
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
     Promise.all([
       api.wallets(),
       api.categories(),
       api.transactions(month.year(), month.month() + 1),
       api.ledgerLockState(),
+      api.walletOverview(month.year(), month.month() + 1),
+      api.ledgerMonthlySummary(month.year(), month.month() + 1),
     ])
-      .then(([walletList, categoryList, transactionList, lockState]) => {
+      .then(([walletList, categoryList, transactionList, lockState, overview, summary]) => {
         if (cancelled) return
         setWallets(walletList)
         setCategories(categoryList)
         setTransactions(transactionList)
         setLockedMonth(lockState.lockedMonth)
+        setWalletOverview(overview)
+        setLedgerSummary(summary)
       })
       .catch((reason) => {
         if (!cancelled) fail(reason)
@@ -69,34 +88,15 @@ export function FinancePage() {
     return () => {
       cancelled = true
     }
-  }, [month])
+  }, [month, fail])
 
   const refresh = async () => {
     await loadAll(month)
   }
 
-  const income = useMemo(
-    () =>
-      transactions
-        .filter((transaction) => transaction.type === TransactionType.Income)
-        .reduce((total, transaction) => total + transaction.amount, 0),
-    [transactions],
-  )
-
-  const expense = useMemo(
-    () =>
-      transactions
-        .filter((transaction) => transaction.type === TransactionType.Expense)
-        .reduce((total, transaction) => total + transaction.amount, 0),
-    [transactions],
-  )
-
-  const balance = useMemo(
-    () =>
-      wallets
-        .filter((wallet) => !wallet.isArchived)
-        .reduce((total, wallet) => total + wallet.balance, 0),
-    [wallets],
+  const balancesByCurrency = useMemo(
+    () => walletOverview?.balancesByCurrency ?? [],
+    [walletOverview],
   )
 
   const iconBadge = (background: string, color: string, icon: ReactNode) => (
@@ -128,39 +128,50 @@ export function FinancePage() {
             picker="month"
             allowClear={false}
             value={month}
-            onChange={(value) => value && setMonth(value)}
+            onChange={(value) => {
+              if (!value) return
+              setLoading(true)
+              setMonth(value)
+            }}
           />
         }
       />
 
       <Row gutter={16}>
-        <Col span={8}>
+        <Col xs={24} sm={12} md={8}>
           <Card>
             <Statistic
               title="Tổng thu (tháng)"
-              value={`${new Intl.NumberFormat('vi-VN').format(income)} ₫`}
+              value={formatMoney(ledgerSummary?.totalIncomeVnd ?? 0)}
               valueStyle={{ color: '#12B76A' }}
               prefix={iconBadge('rgba(18,183,106,0.12)', '#12B76A', <ArrowUpOutlined />)}
             />
           </Card>
         </Col>
-        <Col span={8}>
+        <Col xs={24} sm={12} md={8}>
           <Card>
             <Statistic
               title="Tổng chi (tháng)"
-              value={`${new Intl.NumberFormat('vi-VN').format(expense)} ₫`}
+              value={formatMoney(ledgerSummary?.totalExpenseVnd ?? 0)}
               valueStyle={{ color: '#F04438' }}
               prefix={iconBadge('rgba(240,68,56,0.12)', '#F04438', <ArrowDownOutlined />)}
             />
           </Card>
         </Col>
-        <Col span={8}>
+        <Col xs={24} sm={12} md={8}>
           <Card>
-            <Statistic
-              title="Số dư các ví"
-              value={`${new Intl.NumberFormat('vi-VN').format(balance)} ₫`}
-              prefix={iconBadge('rgba(11,165,236,0.12)', '#0BA5EC', <WalletOutlined />)}
-            />
+            <Space direction="vertical" size={4}>
+              <Typography.Text type="secondary">Số dư theo tiền tệ</Typography.Text>
+              {balancesByCurrency.length === 0 ? (
+                <Typography.Text strong>Chưa có ví hoạt động</Typography.Text>
+              ) : (
+                balancesByCurrency.map((balance) => (
+                  <Typography.Text key={balance.currency} strong>
+                    {formatMoneyByCurrency(balance.totalBalance, balance.currency)}
+                  </Typography.Text>
+                ))
+              )}
+            </Space>
           </Card>
         </Col>
       </Row>
@@ -174,13 +185,14 @@ export function FinancePage() {
             children: (
               <Space direction="vertical" size={16} style={{ width: '100%' }}>
                 <Row gutter={16}>
-                  <Col span={12}>
+                  <Col xs={24} md={12}>
                     <WalletsCard wallets={wallets} onRefresh={refresh} />
                   </Col>
-                  <Col span={12}>
+                  <Col xs={24} md={12}>
                     <CategoriesCard
                       categories={categories}
-                      transactions={transactions}
+                      year={month.year()}
+                      month={month.month() + 1}
                       onRefresh={refresh}
                     />
                   </Col>
@@ -191,7 +203,13 @@ export function FinancePage() {
                   lockedMonth={lockedMonth}
                   onRefresh={refresh}
                 />
-                <TemplatesCard wallets={wallets} categories={categories} onRefresh={refresh} />
+                <TemplatesCard
+                  wallets={wallets}
+                  categories={categories}
+                  year={month.year()}
+                  month={month.month() + 1}
+                  onRefresh={refresh}
+                />
                 <TransactionsTab
                   wallets={wallets}
                   categories={categories}
@@ -200,7 +218,7 @@ export function FinancePage() {
                   lockedMonth={lockedMonth}
                   onRefresh={refresh}
                 />
-                <UpcomingBillsCard />
+                <UpcomingBillsCard onRefresh={refresh} />
               </Space>
             ),
           },
